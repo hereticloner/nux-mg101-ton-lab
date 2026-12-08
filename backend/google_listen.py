@@ -5,12 +5,15 @@ Anahtar yalnız GOOGLE_API_KEY ortam değişkeninden okunur; yoksa net hata.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import os
 import time
 from pathlib import Path
 
 import httpx
+
+import db as dbmod
 
 _sleep = time.sleep
 
@@ -44,6 +47,11 @@ _PROMPT = (
     "tahmin uydurma. Sarki adini veya sanatciyi bilmeye calisma, sadece sesi tarif et."
 )
 
+_ROLE_FOCUS = {
+    "lead": "\nOdak: bu araliktaki LEAD (solo/melodi) gitarini tarif et; ritim gitarini ve diger enstrumanlari yok say.",
+    "rhythm": "\nOdak: bu araliktaki RITIM gitarini tarif et; lead/solo gitari yok say.",
+}
+
 
 class GoogleListenError(RuntimeError):
     pass
@@ -60,16 +68,69 @@ def _model() -> str:
     return os.getenv("GOOGLE_LISTEN_MODEL", "gemini-3.5-flash").strip() or "gemini-3.5-flash"
 
 
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.getenv(name, "") or default)
+    except ValueError:
+        return default
+
+
+def _cache_path(model: str, role: str, wav_bytes: bytes) -> Path:
+    h = hashlib.sha256(model.encode() + b"|" + role.encode() + b"|" + wav_bytes).hexdigest()
+    return dbmod.data_dir() / "listen-cache" / f"{h}.json"
+
+
+def _guard() -> None:
+    """Gunluk tavan + cagrilar arasi aralik (kota korumasi)."""
+    try:
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        date_s = dbmod.get_setting("listen_date", "")
+        count = int(dbmod.get_setting("listen_count", "0") or 0) if date_s == today else 0
+        last = float(dbmod.get_setting("listen_last_ts", "0") or 0)
+    except Exception:  # noqa: BLE001 - db yoksa koruma atlanir, uretimde her zaman var
+        return
+    cap = _env_int("GOOGLE_LISTEN_DAILY_CAP", 60)
+    if cap > 0 and count >= cap:
+        raise GoogleListenError("gunluk dinleme kotasi doldu")
+    interval = _env_int("GOOGLE_LISTEN_MIN_INTERVAL_SEC", 15)
+    wait = interval - (time.time() - last)
+    if wait > 0:
+        _sleep(wait)
+
+
+def _record_call() -> None:
+    try:
+        today = time.strftime("%Y-%m-%d", time.gmtime())
+        date_s = dbmod.get_setting("listen_date", "")
+        count = int(dbmod.get_setting("listen_count", "0") or 0) if date_s == today else 0
+        dbmod.set_setting("listen_date", today)
+        dbmod.set_setting("listen_count", str(count + 1))
+        dbmod.set_setting("listen_last_ts", str(time.time()))
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def analyze(wav_path, context: dict | None = None) -> dict:
     key = _api_key()
-    data_b64 = base64.b64encode(Path(wav_path).read_bytes()).decode()
+    wav_bytes = Path(wav_path).read_bytes()
+    data_b64 = base64.b64encode(wav_bytes).decode()
     ctx = context or {}
+    role = str(ctx.get("role") or "auto")
+    cache_file = _cache_path(_model(), role, wav_bytes)
+    try:
+        if cache_file.exists():
+            cached = json.loads(cache_file.read_text(encoding="utf-8"))
+            cached["cached"] = True
+            return cached
+    except Exception:  # noqa: BLE001 - bozuk cache yok sayilir
+        pass
+    _guard()
     hint = ""
     if ctx.get("title"):
         hint = f"\nKaynak: {ctx['title']}"
     body = {
         "contents": [{"parts": [
-            {"text": _PROMPT + hint},
+            {"text": _PROMPT + hint + _ROLE_FOCUS.get(role, "")},
             {"inline_data": {"mime_type": "audio/wav", "data": data_b64}},
         ]}],
         "generationConfig": {
@@ -112,4 +173,10 @@ def analyze(wav_path, context: dict | None = None) -> dict:
     usage = payload.get("usageMetadata")
     if isinstance(usage, dict):
         result["usage"] = usage
+    _record_call()
+    try:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(result), encoding="utf-8")
+    except Exception:  # noqa: BLE001 - cache best-effort
+        pass
     return result

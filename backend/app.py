@@ -158,32 +158,58 @@ async def generate(request: Request):
 def _analyze_runner(job_id, payload, patch):
     patch(stage="prepare")
     workdir = jobs_mod.job_dir(job_id)
-    source = payload.get("source_path") or payload.get("youtube_url") or ""
-    prepared = audio_prep.prepare(source, workdir)
+    role = payload.get("role") if payload.get("role") in ("lead", "rhythm") else "auto"
+    section = None
+    if payload.get("source_job_id"):
+        src_job = jobs_mod.get(str(payload["source_job_id"]))
+        src = ((src_job or {}).get("payload") or {}).get("source_path")
+        if not src or not Path(src).exists():
+            cand = jobs_mod.job_dir(str(payload["source_job_id"])) / "input.bin"
+            if not cand.exists():
+                raise audio_prep.AudioPrepError("kaynak is bulunamadi")
+            src = str(cand)
+        patch(stage="section")
+        start = float(payload.get("start_sec") or 0)
+        dur = float(payload.get("duration_sec") or 30)
+        prepared = audio_prep.prepare_section(src, start, dur, workdir)
+        title = ((src_job or {}).get("result") or {}).get("title")
+        section = {"start_sec": start, "duration_sec": min(max(dur, 5.0), 45.0)}
+    else:
+        source = payload.get("source_path") or payload.get("youtube_url") or ""
+        prepared = audio_prep.prepare(source, workdir)
+        title = prepared.source_title
+    if prepared.source_path:
+        merged = dict(payload)
+        merged["source_path"] = str(prepared.source_path)
+        patch(payload=merged)
     patch(stage="features")
     feats = [audio_prep.dsp_features(s) for s in prepared.segments]
     result = {
-        "title": prepared.source_title,
+        "title": title,
         "segments": [s.name for s in prepared.segments],
         "features": feats,
+        "role": role,
     }
+    if section:
+        result["section"] = section
 
     patch(stage="listen")
     analyses = []
     warning = None
     for seg in prepared.segments:
         try:
-            analyses.append(google_listen.analyze(seg, {"title": prepared.source_title}))
+            analyses.append(google_listen.analyze(seg, {"title": title, "role": role}))
         except google_listen.GoogleListenError as exc:
             warning = f"dinleme basarisiz: {exc}"
     analysis = None
     if analyses:
         analysis = dict(max(analyses, key=lambda a: a.get("confidence", 0) or 0))
         analysis["segment_count"] = len(analyses)
+        analysis["role"] = role
     result["analysis"] = analysis
 
     patch(stage="generate")
-    youtube = {"title": prepared.source_title or "", "author": ""} if prepared.source_title else None
+    youtube = {"title": title or "", "author": ""} if title else None
     try:
         tone, _ = asyncio.run(llm.analyze_and_generate(
             str(payload.get("prompt") or ""),
@@ -213,6 +239,13 @@ async def analyze(request: Request, background_tasks: BackgroundTasks):
         youtube_url = str(form.get("youtube_url") or "").strip()
         payload["prompt"] = str(form.get("prompt") or "")
         payload["model"] = str(form.get("model") or "") or None
+        payload["source_job_id"] = str(form.get("source_job_id") or "") or None
+        payload["role"] = str(form.get("role") or "") or None
+        for _k in ("start_sec", "duration_sec"):
+            try:
+                payload[_k] = float(form.get(_k)) if form.get(_k) is not None else None
+            except (TypeError, ValueError):
+                payload[_k] = None
         upload = form.get("file")
         if upload is not None and hasattr(upload, "read"):
             data = await upload.read()
@@ -233,9 +266,16 @@ async def analyze(request: Request, background_tasks: BackgroundTasks):
             payload["youtube_url"] = youtube_url
         payload["prompt"] = str((body or {}).get("prompt") or "")
         payload["model"] = (body or {}).get("model") or None
+        payload["source_job_id"] = (body or {}).get("source_job_id") or None
+        payload["role"] = (body or {}).get("role") or None
+        for _k in ("start_sec", "duration_sec"):
+            try:
+                payload[_k] = float((body or {}).get(_k)) if (body or {}).get(_k) is not None else None
+            except (TypeError, ValueError):
+                payload[_k] = None
         if isinstance((body or {}).get("base_tone"), dict):
             payload["base_tone"] = body["base_tone"]
-    if "source_path" not in payload and "youtube_url" not in payload:
+    if "source_path" not in payload and "youtube_url" not in payload and not payload.get("source_job_id"):
         raise HTTPException(status_code=400, detail="Bir YouTube linki veya ses dosyasi gerekli.")
     jobs_mod.patch(job_id, payload=payload)
     background_tasks.add_task(jobs_mod.run, job_id, _analyze_runner)
@@ -248,6 +288,29 @@ async def get_job(job_id: str):
     if rec is None:
         raise HTTPException(status_code=404, detail="Is bulunamadi.")
     return {k: v for k, v in rec.items() if k != "payload"}
+
+
+@app.get("/api/jobs/{job_id}/peaks")
+async def get_job_peaks(job_id: str):
+    if jobs_mod.get(job_id) is None:
+        raise HTTPException(status_code=404, detail="Is bulunamadi.")
+    p = jobs_mod.job_dir(job_id) / "peaks.json"
+    if not p.exists():
+        raise HTTPException(status_code=404, detail="peaks hazir degil")
+    return JSONResponse(json.loads(p.read_text(encoding="utf-8")))
+
+
+@app.get("/api/jobs/{job_id}/audio")
+async def get_job_audio(job_id: str):
+    rec = jobs_mod.get(job_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Is bulunamadi.")
+    candidates = [((rec.get("payload") or {}).get("source_path")),
+                  str(jobs_mod.job_dir(job_id) / "input.bin")]
+    for cand in candidates:
+        if cand and Path(cand).exists():
+            return FileResponse(cand)
+    raise HTTPException(status_code=404, detail="ses dosyasi yok")
 
 
 # ---------- render ----------

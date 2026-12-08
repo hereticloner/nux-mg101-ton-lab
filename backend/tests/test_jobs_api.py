@@ -86,3 +86,52 @@ def test_analyze_requires_source(client):
 def test_job_not_found(client):
     r = client.get("/api/jobs/yok-boyle-bir-is", auth=AUTH)
     assert r.status_code == 404
+
+
+def _stub_pipeline(monkeypatch):
+    async def fake_generate(prompt, base_tone=None, model=None, youtube=None):
+        import recipes
+        return recipes.fallback_tone("metal")
+    monkeypatch.setattr(appmod.llm, "generate", fake_generate)
+    captured = {}
+
+    def fake_analyze(wav, ctx=None):
+        captured["ctx"] = ctx or {}
+        return {
+            "instruments": ["gitar"], "playing": "crunch", "gain_character": "high",
+            "effects": {"delay": True, "reverb": "plate", "mod": False},
+            "tempo_feel": "hizli", "bpm_estimate": 140, "confidence": 0.9,
+            "summary": "test analizi",
+        }
+    monkeypatch.setattr(appmod.google_listen, "analyze", fake_analyze)
+    return captured
+
+
+def test_peaks_and_audio_endpoints(client, monkeypatch):
+    _stub_pipeline(monkeypatch)
+    r = client.post("/api/analyze", files={"file": ("tone.wav", _wav_bytes(), "audio/wav")}, auth=AUTH)
+    job_id = r.json()["job_id"]
+    peaks = client.get(f"/api/jobs/{job_id}/peaks", auth=AUTH)
+    assert peaks.status_code == 200
+    assert peaks.json()["peaks"]
+    audio = client.get(f"/api/jobs/{job_id}/audio", auth=AUTH)
+    assert audio.status_code == 200
+    assert len(audio.content) > 1000
+
+
+def test_section_job_uses_role_and_range(client, monkeypatch):
+    captured = _stub_pipeline(monkeypatch)
+    r1 = client.post("/api/analyze", files={"file": ("tone.wav", _wav_bytes(seconds=10), "audio/wav")}, auth=AUTH)
+    src_job = r1.json()["job_id"]
+    assert client.get(f"/api/jobs/{src_job}", auth=AUTH).json()["status"] == "done"
+    r2 = client.post(
+        "/api/analyze",
+        json={"source_job_id": src_job, "start_sec": 1, "duration_sec": 3, "role": "lead"},
+        auth=AUTH,
+    )
+    assert r2.status_code == 202
+    body = client.get(f"/api/jobs/{r2.json()['job_id']}", auth=AUTH).json()
+    assert body["status"] == "done", body.get("error")
+    assert body["result"]["role"] == "lead"
+    assert body["result"]["section"]["start_sec"] == 1
+    assert captured["ctx"].get("role") == "lead"

@@ -77,6 +77,20 @@ def test_two_stage_uses_listen_analysis(client, monkeypatch):
     assert body["result"]["tone"]["blocks"]["amp"]["model"]
 
 
+def test_role_reaches_spec_prompt(monkeypatch):
+    import asyncio
+    captured = {}
+
+    async def fake_generate(prompt, base_tone=None, model=None, youtube=None):
+        captured["prompt"] = prompt
+        return recipes.fallback_tone("metal")
+
+    monkeypatch.setattr(appmod.llm, "generate", fake_generate)
+    tone, analysis = asyncio.run(appmod.llm.analyze_and_generate(
+        "", [{"playing": "lead", "role": "lead", "summary": "x"}], [], None, None, None))
+    assert '"role": "lead"' in captured["prompt"]
+
+
 def test_llm_failure_falls_back_to_recipe(client, monkeypatch):
     async def boom_generate(prompt, base_tone=None, model=None, youtube=None):
         raise RuntimeError("LLM_API_KEY empty")

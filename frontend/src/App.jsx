@@ -2,6 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "rea
 import SignalRail from "./SignalRail.jsx";
 import BlockPanel from "./BlockPanel.jsx";
 import { del, get, post, put } from "./api.js";
+import { clampSelection, formatTime } from "./sectionUtils.js";
 import { BoltIcon, LibraryIcon, SettingsIcon, HelpIcon } from "./Icons.jsx";
 
 const TonePreview = lazy(() => import("./TonePreview.jsx"));
@@ -22,6 +23,13 @@ const BLOCK_LABELS = {
 
 const EXAMPLE_CHIPS = ["80'ler thrash ritim", "blues lead", "clean ambient", "modern metal"];
 const REFINE_CHIPS = ["Daha parlak", "Daha az gain", "Daha tok", "Daha geniş"];
+const ANALYZE_STAGES = {
+  prepare: "Ses hazırlanıyor",
+  section: "Bölüm hazırlanıyor",
+  features: "Ton ölçülüyor",
+  listen: "Şarkı dinleniyor (Gemini)",
+  generate: "Ton üretiliyor",
+};
 
 const FALLBACK_TONE = {
   name: "YENI TON",
@@ -169,6 +177,14 @@ export default function App() {
   const [analyzeStage, setAnalyzeStage] = useState("");
   const [analyzeSummary, setAnalyzeSummary] = useState(null);
   const [analyzeWarning, setAnalyzeWarning] = useState("");
+  const [waveJobId, setWaveJobId] = useState(null);
+  const [peaksData, setPeaksData] = useState(null);
+  const [selection, setSelection] = useState({ start: 0, end: 30 });
+  const [roleSel, setRoleSel] = useState("rhythm");
+  const [playingSel, setPlayingSel] = useState(false);
+  const waveCanvasRef = useRef(null);
+  const audioRef = useRef(null);
+  const dragRef = useRef(null);
   const [tone, setTone] = useState(() => clone(FALLBACK_TONE));
   const [loading, setLoading] = useState(true);
   const [genLoading, setGenLoading] = useState(false);
@@ -302,6 +318,44 @@ export default function App() {
     }
   }
 
+  async function pollAnalyzeJob(jobId) {
+    let job = null;
+    for (let i = 0; i < 240; i++) {
+      job = await get(`/api/jobs/${jobId}`);
+      if (job.status === "done" || job.status === "error") break;
+      setAnalyzeStage(ANALYZE_STAGES[job.stage] || "Çalışıyor");
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    if (!job || job.status !== "done") throw new Error(job?.error || "Analiz zaman aşımı");
+    return job;
+  }
+
+  function applyAnalyzeResult(result) {
+    if (result.analysis) setAnalyzeSummary(result.analysis);
+    if (result.warning) {
+      setAnalyzeWarning(result.warning);
+      toast(result.warning, "warn");
+    }
+    if (result.tone) {
+      setTone(normalizeTone(result.tone, catalog));
+      setPreviewOpen(true);
+      setGenerationId((n) => n + 1);
+      toast("Şarkı dinlendi, ton üretildi", "success");
+    } else {
+      toast("Analiz bitti ama ton üretilemedi", "warn");
+    }
+  }
+
+  async function loadPeaks(jobId) {
+    try {
+      const p = await get(`/api/jobs/${jobId}/peaks`);
+      setPeaksData(p);
+      setSelection(clampSelection(0, 30, p.duration_sec || 30));
+    } catch {
+      setPeaksData(null);
+    }
+  }
+
   async function handleAnalyze() {
     if (!analyzeFile && !youtubeUrl.trim()) {
       toast("Önce YouTube linki yapıştır ya da ses dosyası seç.", "warn");
@@ -310,12 +364,6 @@ export default function App() {
     setAnalyzeBusy(true);
     setAnalyzeWarning("");
     setAnalyzeSummary(null);
-    const stages = {
-      prepare: "Ses hazırlanıyor",
-      features: "Ton ölçülüyor",
-      listen: "Şarkı dinleniyor (Gemini)",
-      generate: "Ton üretiliyor",
-    };
     try {
       const form = new FormData();
       if (analyzeFile) form.append("file", analyzeFile);
@@ -328,34 +376,77 @@ export default function App() {
         throw new Error(d?.detail || `HTTP ${res.status}`);
       }
       const { job_id: jobId } = await res.json();
-      let job = null;
-      for (let i = 0; i < 240; i++) {
-        job = await get(`/api/jobs/${jobId}`);
-        if (job.status === "done" || job.status === "error") break;
-        setAnalyzeStage(stages[job.stage] || "Çalışıyor");
-        await new Promise((r) => setTimeout(r, 2500));
-      }
-      if (!job || job.status !== "done") throw new Error(job?.error || "Analiz zaman aşımı");
-      const result = job.result || {};
-      if (result.analysis) setAnalyzeSummary(result.analysis);
-      if (result.warning) {
-        setAnalyzeWarning(result.warning);
-        toast(result.warning, "warn");
-      }
-      if (result.tone) {
-        setTone(normalizeTone(result.tone, catalog));
-        setPreviewOpen(true);
-        setGenerationId((n) => n + 1);
-        toast("Şarkı dinlendi, ton üretildi", "success");
-      } else {
-        toast("Analiz bitti ama ton üretilemedi", "warn");
-      }
+      setWaveJobId(jobId);
+      const job = await pollAnalyzeJob(jobId);
+      applyAnalyzeResult(job.result || {});
+      loadPeaks(jobId);
     } catch (e) {
       toast(`Analiz başarısız: ${e.message}`, "error");
     } finally {
       setAnalyzeBusy(false);
       setAnalyzeStage("");
     }
+  }
+
+  async function handleSectionAnalyze() {
+    if (!waveJobId) return;
+    setAnalyzeBusy(true);
+    setAnalyzeWarning("");
+    try {
+      const res = await post("/api/analyze", {
+        source_job_id: waveJobId,
+        start_sec: selection.start,
+        duration_sec: Math.round((selection.end - selection.start) * 100) / 100,
+        role: roleSel,
+        prompt: prompt.trim(),
+        model: settings?.llm_model || undefined,
+      });
+      const job = await pollAnalyzeJob(res.job_id);
+      applyAnalyzeResult(job.result || {});
+    } catch (e) {
+      toast(`Analiz başarısız: ${e.message}`, "error");
+    } finally {
+      setAnalyzeBusy(false);
+      setAnalyzeStage("");
+    }
+  }
+
+  useEffect(() => {
+    const canvas = waveCanvasRef.current;
+    if (!canvas || !peaksData) return;
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const peaks = peaksData.peaks || [];
+    const dur = peaksData.duration_sec || 0;
+    const bw = W / Math.max(1, peaks.length);
+    peaks.forEach((p, i) => {
+      const t = (i / Math.max(1, peaks.length)) * dur;
+      const inside = t >= selection.start && t <= selection.end;
+      ctx.fillStyle = inside ? "#f5a623" : "#55708f";
+      const h = Math.max(2, p * H * 0.9);
+      ctx.fillRect(i * bw, (H - h) / 2, Math.max(1, bw - 0.5), h);
+    });
+  }, [peaksData, selection]);
+
+  function waveTimeFromEvent(e) {
+    const rect = waveCanvasRef.current.getBoundingClientRect();
+    const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    return frac * (peaksData?.duration_sec || 0);
+  }
+
+  function togglePlaySelection() {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playingSel) {
+      audio.pause();
+      setPlayingSel(false);
+      return;
+    }
+    audio.currentTime = selection.start;
+    audio.play().catch(() => {});
+    setPlayingSel(true);
   }
 
   async function handleRender() {
@@ -632,6 +723,70 @@ export default function App() {
                       {" "}· gain: {analyzeSummary.gain_character} · {analyzeSummary.effects?.delay ? "delay var" : "delay yok"} · reverb: {analyzeSummary.effects?.reverb} · güven %{Math.round((analyzeSummary.confidence || 0) * 100)}
                     </span>
                     {analyzeSummary.summary && <div className="muted small">{analyzeSummary.summary}</div>}
+                  </div>
+                )}
+                {peaksData && waveJobId && (
+                  <div className="wave-wrap">
+                    <canvas
+                      ref={waveCanvasRef}
+                      className="wave-canvas"
+                      width={900}
+                      height={110}
+                      onPointerDown={(e) => {
+                        const t = waveTimeFromEvent(e);
+                        dragRef.current = t;
+                        waveCanvasRef.current.setPointerCapture?.(e.pointerId);
+                        setSelection(clampSelection(t, t, peaksData.duration_sec));
+                      }}
+                      onPointerMove={(e) => {
+                        if (dragRef.current === null) return;
+                        setSelection(clampSelection(dragRef.current, waveTimeFromEvent(e), peaksData.duration_sec));
+                      }}
+                      onPointerUp={() => { dragRef.current = null; }}
+                    />
+                    <div className="wave-controls">
+                      <span className="mono small muted">
+                        {formatTime(selection.start)} – {formatTime(selection.end)} ({(selection.end - selection.start).toFixed(1)} sn)
+                      </span>
+                      <button className="chip" type="button" onClick={togglePlaySelection}>
+                        {playingSel ? "Durdur" : "Seçimi dinle"}
+                      </button>
+                      <button
+                        className={`chip ${roleSel === "lead" ? "active" : ""}`}
+                        type="button"
+                        onClick={() => setRoleSel("lead")}
+                      >
+                        Lead
+                      </button>
+                      <button
+                        className={`chip ${roleSel === "rhythm" ? "active" : ""}`}
+                        type="button"
+                        onClick={() => setRoleSel("rhythm")}
+                      >
+                        Ritim
+                      </button>
+                      <button
+                        className="btn small primary"
+                        type="button"
+                        onClick={handleSectionAnalyze}
+                        disabled={analyzeBusy}
+                      >
+                        Bu aralıktan ton çıkar
+                      </button>
+                    </div>
+                    <audio
+                      ref={audioRef}
+                      src={`/api/jobs/${waveJobId}/audio`}
+                      preload="metadata"
+                      hidden
+                      onTimeUpdate={() => {
+                        const a = audioRef.current;
+                        if (a && playingSel && a.currentTime >= selection.end) {
+                          a.pause();
+                          setPlayingSel(false);
+                        }
+                      }}
+                    />
                   </div>
                 )}
                 {youtubeInfo && (
