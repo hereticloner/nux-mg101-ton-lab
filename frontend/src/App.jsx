@@ -443,6 +443,12 @@ export default function App() {
       const h = Math.max(2, p * H * 0.9);
       ctx.fillRect(x, (H - h) / 2, Math.max(1, bw - 0.5), h);
     });
+    ctx.fillStyle = "#ffb020";
+    [selection.start, selection.end].forEach((t) => {
+      if (t < viewStart || t > viewEnd) return;
+      const x = ((t - viewStart) / span) * W;
+      ctx.fillRect(x - 1, 0, 2, H);
+    });
   }, [peaksData, selection, waveView, viewStart, viewEnd]);
 
   useEffect(() => {
@@ -937,6 +943,10 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {generationId === 0 && !selectedToneId && (
+                  <p className="muted small mt">Örnek ayarlar görünüyor — ton üretince burası senin tonun olur.</p>
+                )}
 
                 <SignalRail
                   order={UI_ORDER}
