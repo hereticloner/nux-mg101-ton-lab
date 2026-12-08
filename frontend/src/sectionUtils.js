@@ -15,3 +15,15 @@ export function formatTime(sec) {
   const t = Math.max(0, Math.floor(Number(sec) || 0));
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
+
+export const ANALYZE_STEPS = [
+  { key: "prepare", label: "Ses hazırlanıyor" },
+  { key: "section", label: "Bölüm hazırlanıyor" },
+  { key: "features", label: "Ton ölçülüyor" },
+  { key: "listen", label: "Şarkı dinleniyor (Gemini)" },
+  { key: "generate", label: "Ton üretiliyor" },
+];
+
+export function stepIndexForStage(stage) {
+  return ANALYZE_STEPS.findIndex((s) => s.key === stage);
+}

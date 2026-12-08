@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "rea
 import SignalRail from "./SignalRail.jsx";
 import BlockPanel from "./BlockPanel.jsx";
 import { del, get, post, put } from "./api.js";
-import { clampSelection, formatTime } from "./sectionUtils.js";
+import { clampSelection, formatTime, ANALYZE_STEPS, stepIndexForStage } from "./sectionUtils.js";
 import { BoltIcon, LibraryIcon, SettingsIcon, HelpIcon } from "./Icons.jsx";
 
 const TonePreview = lazy(() => import("./TonePreview.jsx"));
@@ -23,13 +23,6 @@ const BLOCK_LABELS = {
 
 const EXAMPLE_CHIPS = ["80'ler thrash ritim", "blues lead", "clean ambient", "modern metal"];
 const REFINE_CHIPS = ["Daha parlak", "Daha az gain", "Daha tok", "Daha geniş"];
-const ANALYZE_STAGES = {
-  prepare: "Ses hazırlanıyor",
-  section: "Bölüm hazırlanıyor",
-  features: "Ton ölçülüyor",
-  listen: "Şarkı dinleniyor (Gemini)",
-  generate: "Ton üretiliyor",
-};
 
 const FALLBACK_TONE = {
   name: "YENI TON",
@@ -175,6 +168,7 @@ export default function App() {
   const [analyzeFile, setAnalyzeFile] = useState(null);
   const [analyzeBusy, setAnalyzeBusy] = useState(false);
   const [analyzeStage, setAnalyzeStage] = useState("");
+  const [analyzeElapsed, setAnalyzeElapsed] = useState(0);
   const [analyzeSummary, setAnalyzeSummary] = useState(null);
   const [analyzeWarning, setAnalyzeWarning] = useState("");
   const [waveJobId, setWaveJobId] = useState(null);
@@ -185,6 +179,16 @@ export default function App() {
   const waveCanvasRef = useRef(null);
   const audioRef = useRef(null);
   const dragRef = useRef(null);
+
+  useEffect(() => {
+    if (!analyzeBusy) {
+      setAnalyzeElapsed(0);
+      return undefined;
+    }
+    const t0 = Date.now();
+    const iv = setInterval(() => setAnalyzeElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
+    return () => clearInterval(iv);
+  }, [analyzeBusy]);
   const [tone, setTone] = useState(() => clone(FALLBACK_TONE));
   const [loading, setLoading] = useState(true);
   const [genLoading, setGenLoading] = useState(false);
@@ -323,7 +327,7 @@ export default function App() {
     for (let i = 0; i < 240; i++) {
       job = await get(`/api/jobs/${jobId}`);
       if (job.status === "done" || job.status === "error") break;
-      setAnalyzeStage(ANALYZE_STAGES[job.stage] || "Çalışıyor");
+      setAnalyzeStage(job.stage || "prepare");
       await new Promise((r) => setTimeout(r, 2500));
     }
     if (!job || job.status !== "done") throw new Error(job?.error || "Analiz zaman aşımı");
@@ -362,6 +366,7 @@ export default function App() {
       return;
     }
     setAnalyzeBusy(true);
+    setAnalyzeStage("prepare");
     setAnalyzeWarning("");
     setAnalyzeSummary(null);
     try {
@@ -391,6 +396,7 @@ export default function App() {
   async function handleSectionAnalyze() {
     if (!waveJobId) return;
     setAnalyzeBusy(true);
+    setAnalyzeStage("section");
     setAnalyzeWarning("");
     try {
       const res = await post("/api/analyze", {
@@ -713,7 +719,27 @@ export default function App() {
                     {analyzeBusy ? "Dinleniyor…" : "Şarkıyı dinle ve ton çıkar"}
                   </button>
                 </div>
-                {analyzeBusy && <div className="youtube-detected muted small">{analyzeStage || "Çalışıyor"}…</div>}
+                {analyzeBusy && (() => {
+                  const idx = stepIndexForStage(analyzeStage);
+                  const label = idx >= 0 ? ANALYZE_STEPS[idx].label : "İstek gönderiliyor";
+                  return (
+                    <div className="analyze-panel" role="status" aria-live="polite">
+                      <div className="analyze-panel-head">
+                        <span className="spinner" />
+                        <strong>{label}…</strong>
+                        <span className="muted small mono">{formatTime(analyzeElapsed)}</span>
+                      </div>
+                      <div className="analyze-bar"><span /></div>
+                      <ol className="analyze-steps">
+                        {ANALYZE_STEPS.map((s, i) => (
+                          <li key={s.key} className={i < idx ? "done" : i === idx ? "active" : ""}>
+                            {i < idx ? "✓ " : i === idx ? "▸ " : "· "}{s.label}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+                  );
+                })()}
                 {analyzeWarning && <div className="preview-warn">{analyzeWarning}</div>}
                 {analyzeSummary && (
                   <div className="youtube-detected">
