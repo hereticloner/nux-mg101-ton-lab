@@ -184,14 +184,19 @@ def _analyze_runner(job_id, payload, patch):
 
     patch(stage="generate")
     youtube = {"title": prepared.source_title or "", "author": ""} if prepared.source_title else None
-    tone, _ = asyncio.run(llm.analyze_and_generate(
-        str(payload.get("prompt") or ""),
-        [analysis] if analysis else [],
-        feats,
-        youtube,
-        payload.get("base_tone"),
-        payload.get("model"),
-    ))
+    try:
+        tone, _ = asyncio.run(llm.analyze_and_generate(
+            str(payload.get("prompt") or ""),
+            [analysis] if analysis else [],
+            feats,
+            youtube,
+            payload.get("base_tone"),
+            payload.get("model"),
+        ))
+    except Exception as exc:  # noqa: BLE001 - /api/generate ile ayni tarif fallback'i
+        tone = recipes.fallback_tone(str(payload.get("prompt") or ""))
+        note = f"LLM kullanilamadi, hazir tarif kullanildi ({exc})"[:200]
+        warning = f"{warning}; {note}" if warning else note
     result["tone"] = tone
     if warning:
         result["warning"] = warning

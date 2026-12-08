@@ -82,16 +82,16 @@ def analyze(wav_path, context: dict | None = None) -> dict:
     headers = {"Content-Type": "application/json", "x-goog-api-key": key}
 
     resp = None
-    for attempt in (1, 2):
+    for attempt in (1, 2, 3):
         try:
             resp = httpx.post(url, json=body, headers=headers, timeout=240)
         except httpx.HTTPError as exc:
-            if attempt == 2:
+            if attempt == 3:
                 raise GoogleListenError(f"Google API'ye ulasilamadi: {exc}") from exc
-            _sleep(20)
+            _sleep(20 * attempt)
             continue
-        if resp.status_code == 503 and attempt == 1:
-            _sleep(20)
+        if resp.status_code == 503 and attempt < 3:
+            _sleep(20 * attempt)
             continue
         break
     if resp is None or resp.status_code != 200:
