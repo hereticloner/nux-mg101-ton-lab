@@ -52,7 +52,9 @@ def main() -> int:
         try:
             res = get_json("/tones/search?query=" + urllib.request.quote(query) + "&page=1&page_size=5&sort=trending")
             tones = res.get("data") or []
-            tone = next((t for t in tones if (t.get("a2_models_count") or 0) > 0), tones[0] if tones else None)
+            tone = next((t for t in tones if (t.get("a2_models_count") or 0) > 0 and t.get("gear") == "amp"), None)
+            if not tone:
+                tone = next((t for t in tones if (t.get("a2_models_count") or 0) > 0), tones[0] if tones else None)
             if not tone:
                 print(f"{amp}: sonuc yok ({query})")
                 failures.append(amp)
