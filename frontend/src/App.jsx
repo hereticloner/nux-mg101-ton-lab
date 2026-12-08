@@ -2,7 +2,7 @@ import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "rea
 import SignalRail from "./SignalRail.jsx";
 import BlockPanel from "./BlockPanel.jsx";
 import { del, get, post, put } from "./api.js";
-import { clampSelection, formatTime, ANALYZE_STEPS, stepIndexForStage } from "./sectionUtils.js";
+import { clampSelection, formatTime, ANALYZE_STEPS, stepIndexForStage, zoomAt, panView } from "./sectionUtils.js";
 import { BoltIcon, LibraryIcon, SettingsIcon, HelpIcon } from "./Icons.jsx";
 
 const TonePreview = lazy(() => import("./TonePreview.jsx"));
@@ -173,6 +173,7 @@ export default function App() {
   const [analyzeWarning, setAnalyzeWarning] = useState("");
   const [waveJobId, setWaveJobId] = useState(null);
   const [peaksData, setPeaksData] = useState(null);
+  const [waveView, setWaveView] = useState(null);
   const [selection, setSelection] = useState({ start: 0, end: 30 });
   const [roleSel, setRoleSel] = useState("rhythm");
   const [playingSel, setPlayingSel] = useState(false);
@@ -354,6 +355,7 @@ export default function App() {
     try {
       const p = await get(`/api/jobs/${jobId}/peaks`);
       setPeaksData(p);
+      setWaveView(null);
       setSelection(clampSelection(0, 30, p.duration_sec || 30));
     } catch {
       setPeaksData(null);
@@ -417,6 +419,10 @@ export default function App() {
     }
   }
 
+  const waveDur = peaksData?.duration_sec || 0;
+  const viewStart = waveView?.start ?? 0;
+  const viewEnd = waveView?.end ?? waveDur;
+
   useEffect(() => {
     const canvas = waveCanvasRef.current;
     if (!canvas || !peaksData) return;
@@ -426,20 +432,37 @@ export default function App() {
     ctx.clearRect(0, 0, W, H);
     const peaks = peaksData.peaks || [];
     const dur = peaksData.duration_sec || 0;
+    const span = Math.max(0.001, viewEnd - viewStart);
     const bw = W / Math.max(1, peaks.length);
     peaks.forEach((p, i) => {
       const t = (i / Math.max(1, peaks.length)) * dur;
+      if (t < viewStart || t > viewEnd) return;
+      const x = ((t - viewStart) / span) * W;
       const inside = t >= selection.start && t <= selection.end;
       ctx.fillStyle = inside ? "#f5a623" : "#55708f";
       const h = Math.max(2, p * H * 0.9);
-      ctx.fillRect(i * bw, (H - h) / 2, Math.max(1, bw - 0.5), h);
+      ctx.fillRect(x, (H - h) / 2, Math.max(1, bw - 0.5), h);
     });
-  }, [peaksData, selection]);
+  }, [peaksData, selection, waveView, viewStart, viewEnd]);
+
+  useEffect(() => {
+    const canvas = waveCanvasRef.current;
+    if (!canvas || !peaksData) return undefined;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const center = viewStart + frac * (viewEnd - viewStart);
+      setWaveView(zoomAt(viewStart, viewEnd, center, e.deltaY < 0 ? 1.4 : 1 / 1.4, waveDur));
+    };
+    canvas.addEventListener("wheel", onWheel, { passive: false });
+    return () => canvas.removeEventListener("wheel", onWheel);
+  }, [peaksData, waveView, viewStart, viewEnd, waveDur]);
 
   function waveTimeFromEvent(e) {
     const rect = waveCanvasRef.current.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    return frac * (peaksData?.duration_sec || 0);
+    return viewStart + frac * (viewEnd - viewStart);
   }
 
   function togglePlaySelection() {
@@ -451,8 +474,10 @@ export default function App() {
       return;
     }
     audio.currentTime = selection.start;
-    audio.play().catch(() => {});
-    setPlayingSel(true);
+    audio.play().then(() => setPlayingSel(true)).catch(() => {
+      toast("Ses çalınamadı", "error");
+      setPlayingSel(false);
+    });
   }
 
   async function handleRender() {
@@ -753,22 +778,87 @@ export default function App() {
                 )}
                 {peaksData && waveJobId && (
                   <div className="wave-wrap">
+                    <div className="wave-tools">
+                      <button
+                        className="chip wave-zoom-btn"
+                        type="button"
+                        aria-label="Yakınlaştır"
+                        onClick={() => setWaveView(zoomAt(viewStart, viewEnd, (viewStart + viewEnd) / 2, 2, waveDur))}
+                      >
+                        +
+                      </button>
+                      <button
+                        className="chip wave-zoom-btn"
+                        type="button"
+                        aria-label="Uzaklaştır"
+                        onClick={() => setWaveView(zoomAt(viewStart, viewEnd, (viewStart + viewEnd) / 2, 0.5, waveDur))}
+                      >
+                        −
+                      </button>
+                      <button
+                        className="chip"
+                        type="button"
+                        onClick={() => setWaveView(null)}
+                        disabled={!waveView}
+                      >
+                        Tümü
+                      </button>
+                      {waveView && (
+                        <input
+                          className="wave-pan"
+                          type="range"
+                          min={0}
+                          max={Math.max(0, waveDur - (viewEnd - viewStart))}
+                          step={0.1}
+                          value={viewStart}
+                          aria-label="Dalga formu kaydır"
+                          onChange={(e) => setWaveView(panView(viewStart, viewEnd, Number(e.target.value) - viewStart, waveDur))}
+                        />
+                      )}
+                      <span className="muted small">tekerlek: yakınlaştır · çift tık: seçime zoom · Shift+sürükle: kaydır</span>
+                    </div>
                     <canvas
                       ref={waveCanvasRef}
                       className="wave-canvas"
                       width={900}
                       height={110}
+                      tabIndex={0}
+                      aria-label="Ses dalga formu; sürükleyerek aralık seçin"
                       onPointerDown={(e) => {
+                        waveCanvasRef.current.setPointerCapture?.(e.pointerId);
+                        if (e.shiftKey) {
+                          dragRef.current = { pan: true, x0: e.clientX, vs: viewStart, ve: viewEnd };
+                          return;
+                        }
                         const t = waveTimeFromEvent(e);
                         dragRef.current = t;
-                        waveCanvasRef.current.setPointerCapture?.(e.pointerId);
                         setSelection(clampSelection(t, t, peaksData.duration_sec));
                       }}
                       onPointerMove={(e) => {
                         if (dragRef.current === null) return;
+                        if (typeof dragRef.current === "object") {
+                          const rect = waveCanvasRef.current.getBoundingClientRect();
+                          const dx = e.clientX - dragRef.current.x0;
+                          const delta = -(dx / rect.width) * (dragRef.current.ve - dragRef.current.vs);
+                          setWaveView(panView(dragRef.current.vs, dragRef.current.ve, delta, waveDur));
+                          return;
+                        }
                         setSelection(clampSelection(dragRef.current, waveTimeFromEvent(e), peaksData.duration_sec));
                       }}
                       onPointerUp={() => { dragRef.current = null; }}
+                      onDoubleClick={() => {
+                        if (selection.end > selection.start) {
+                          setWaveView(zoomAt(selection.start, selection.end, (selection.start + selection.end) / 2, 1, waveDur));
+                        }
+                      }}
+                      onKeyDown={(e) => {
+                        const mid = (viewStart + viewEnd) / 2;
+                        if (e.key === "+") setWaveView(zoomAt(viewStart, viewEnd, mid, 1.6, waveDur));
+                        else if (e.key === "-") setWaveView(zoomAt(viewStart, viewEnd, mid, 1 / 1.6, waveDur));
+                        else if (e.key === "0") setWaveView(null);
+                        else if (e.key === "ArrowLeft" && waveView) { e.preventDefault(); setWaveView(panView(viewStart, viewEnd, -2, waveDur)); }
+                        else if (e.key === "ArrowRight" && waveView) { e.preventDefault(); setWaveView(panView(viewStart, viewEnd, 2, waveDur)); }
+                      }}
                     />
                     <div className="wave-controls">
                       <span className="mono small muted">
@@ -780,6 +870,7 @@ export default function App() {
                       <button
                         className={`chip ${roleSel === "lead" ? "active" : ""}`}
                         type="button"
+                        aria-pressed={roleSel === "lead"}
                         onClick={() => setRoleSel("lead")}
                       >
                         Lead
@@ -787,6 +878,7 @@ export default function App() {
                       <button
                         className={`chip ${roleSel === "rhythm" ? "active" : ""}`}
                         type="button"
+                        aria-pressed={roleSel === "rhythm"}
                         onClick={() => setRoleSel("rhythm")}
                       >
                         Ritim
