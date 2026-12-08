@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 640" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38e1ff"/>
+    </marker>
+    <marker id="arrA" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f5a623"/>
+    </marker>
+    <marker id="arrG" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#8fa3bf"/>
+    </marker>
+  </defs>
+  <rect width="1440" height="640" rx="16" fill="#0d1420"/>
+  <text x="48" y="54" font-size="32" font-weight="bold" fill="#f5f8fc">From prompt to patch</text>
+  <text x="48" y="86" font-size="17" fill="#8fa3bf">Two input paths converge into one validated tone spec · deterministic binary render</text>
+
+  <!-- main pipeline -->
+  <g>
+    <rect x="52" y="170" width="228" height="170" rx="12" fill="#16202f" stroke="#38e1ff" stroke-width="2"/>
+    <text x="166" y="218" font-size="19" font-weight="bold" fill="#38e1ff" text-anchor="middle">1 · INPUT</text>
+    <text x="166" y="254" font-size="16" fill="#c6d4e6" text-anchor="middle">A · text prompt</text>
+    <text x="166" y="280" font-size="16" fill="#c6d4e6" text-anchor="middle">B · YouTube URL</text>
+    <line x1="84" y1="296" x2="248" y2="296" stroke="#2e4a66" stroke-width="2"/>
+    <text x="166" y="322" font-size="13" fill="#8fa3bf" text-anchor="middle">oEmbed title / channel</text>
+
+    <rect x="328" y="170" width="228" height="170" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+    <text x="442" y="218" font-size="19" font-weight="bold" fill="#f5f8fc" text-anchor="middle">2 · SPEC BUILDER</text>
+    <text x="442" y="254" font-size="16" fill="#c6d4e6" text-anchor="middle">LLM → JSON spec</text>
+    <text x="442" y="280" font-size="16" fill="#c6d4e6" text-anchor="middle">fallback: built-in recipes</text>
+    <line x1="360" y1="296" x2="524" y2="296" stroke="#2e4a66" stroke-width="2"/>
+    <text x="442" y="322" font-size="15" font-weight="bold" fill="#38e1ff" text-anchor="middle">normalized tone spec</text>
+
+    <rect x="604" y="170" width="228" height="170" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+    <text x="718" y="218" font-size="19" font-weight="bold" fill="#f5f8fc" text-anchor="middle">3 · EDITOR</text>
+    <text x="718" y="254" font-size="16" fill="#c6d4e6" text-anchor="middle">10 device blocks</text>
+    <text x="718" y="280" font-size="16" fill="#c6d4e6" text-anchor="middle">models · knobs 0–100</text>
+    <text x="718" y="306" font-size="16" fill="#c6d4e6" text-anchor="middle">range validation</text>
+    <text x="718" y="330" font-size="13" font-weight="bold" fill="#38e1ff" text-anchor="middle">edited spec</text>
+
+    <rect x="880" y="170" width="228" height="170" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+    <text x="994" y="218" font-size="19" font-weight="bold" fill="#f5f8fc" text-anchor="middle">4 · RENDERER</text>
+    <text x="994" y="254" font-size="16" fill="#c6d4e6" text-anchor="middle">catalog mapping</text>
+    <text x="994" y="280" font-size="16" fill="#c6d4e6" text-anchor="middle">factory / template mode</text>
+    <text x="994" y="306" font-size="16" fill="#c6d4e6" text-anchor="middle">fixed binary layout</text>
+    <text x="994" y="330" font-size="15" font-weight="bold" fill="#38e1ff" text-anchor="middle">8402 bytes</text>
+
+    <rect x="1156" y="170" width="228" height="170" rx="12" fill="#16202f" stroke="#f5a623" stroke-width="2"/>
+    <text x="1270" y="218" font-size="19" font-weight="bold" fill="#f5a623" text-anchor="middle">5 · OUTPUT</text>
+    <text x="1270" y="254" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">.mg101patch</text>
+    <text x="1270" y="280" font-size="16" fill="#c6d4e6" text-anchor="middle">QuickTone import</text>
+    <text x="1270" y="306" font-size="16" fill="#c6d4e6" text-anchor="middle">→ slot 7C (scratch)</text>
+    <text x="1270" y="330" font-size="13" font-weight="bold" fill="#f5a623" text-anchor="middle">overwrites the slot</text>
+  </g>
+  <g stroke="#38e1ff" stroke-width="2.5">
+    <line x1="282" y1="255" x2="324" y2="255" marker-end="url(#arr)"/>
+    <line x1="558" y1="255" x2="600" y2="255" marker-end="url(#arr)"/>
+    <line x1="834" y1="255" x2="876" y2="255" marker-end="url(#arr)"/>
+    <line x1="1110" y1="255" x2="1152" y2="255" marker-end="url(#arr)"/>
+  </g>
+  <g font-size="13" fill="#9fb4cc" text-anchor="middle">
+    <text x="303" y="158">context</text>
+    <text x="579" y="158">JSON</text>
+    <text x="855" y="158">edited</text>
+    <text x="1131" y="158">patch</text>
+  </g>
+
+  <!-- optional preview branch (dashed) -->
+  <path d="M650,342 V372 H166 V426" fill="none" stroke="#8fa3bf" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrG)"/>
+  <text x="408" y="364" font-size="13" fill="#8fa3bf" text-anchor="middle">optional preview</text>
+
+  <!-- library: save down / open up -->
+  <line x1="690" y1="342" x2="690" y2="426" stroke="#f5a623" stroke-width="2.5" marker-end="url(#arrA)"/>
+  <line x1="746" y1="426" x2="746" y2="342" stroke="#f5a623" stroke-width="2.5" marker-end="url(#arrA)"/>
+  <text x="682" y="404" font-size="13" fill="#f5a623" text-anchor="end">save</text>
+  <text x="754" y="404" font-size="13" fill="#f5a623">open</text>
+  <rect x="580" y="430" width="276" height="104" rx="12" fill="#16202f" stroke="#f5a623" stroke-width="2"/>
+  <text x="718" y="470" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">LIBRARY · SQLITE</text>
+  <text x="718" y="496" font-size="14" fill="#c6d4e6" text-anchor="middle">spec_json stored verbatim</text>
+  <text x="718" y="520" font-size="14" fill="#8fa3bf" text-anchor="middle">save · open · download · delete</text>
+
+  <!-- catalog support -->
+  <line x1="994" y1="430" x2="994" y2="344" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="1004" y="392" font-size="13" fill="#9fb4cc">limits + defaults</text>
+  <rect x="880" y="430" width="228" height="104" rx="12" fill="#131b29" stroke="#66809e" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="994" y="470" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">CATALOG</text>
+  <text x="994" y="496" font-family="Consolas, monospace" font-size="13" fill="#c6d4e6" text-anchor="middle">device-profile.json</text>
+  <text x="994" y="518" font-family="Consolas, monospace" font-size="13" fill="#c6d4e6" text-anchor="middle">effects-catalog.json</text>
+
+  <!-- preview support -->
+  <rect x="52" y="430" width="228" height="104" rx="12" fill="#131b29" stroke="#66809e" stroke-width="2" stroke-dasharray="7 6"/>
+  <text x="166" y="470" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">PREVIEW</text>
+  <text x="166" y="496" font-size="14" fill="#c6d4e6" text-anchor="middle">browser approximation</text>
+  <text x="166" y="518" font-size="13" fill="#8fa3bf" text-anchor="middle">see signal-chain diagram</text>
+
+  <text x="52" y="580" font-size="15" fill="#c6d4e6">Deterministic render: the same spec, catalog and render mode always produce the same 8402-byte patch.</text>
+  <text x="52" y="606" font-size="15" fill="#8fa3bf">Importing overwrites the selected slot permanently — slot 7C is used as scratch.</text>
+</svg>

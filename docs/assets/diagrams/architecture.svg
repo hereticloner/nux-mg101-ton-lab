@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 640" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38e1ff"/>
+    </marker>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f5a623"/>
+    </marker>
+  </defs>
+  <rect width="1240" height="640" rx="16" fill="#0d1420"/>
+  <text x="48" y="54" font-size="30" font-weight="bold" fill="#f5f8fc">System architecture</text>
+  <text x="48" y="84" font-size="16" fill="#8fa3bf">One Docker container · FastAPI + React + SQLite · Basic auth on every endpoint</text>
+
+  <rect x="400" y="118" width="800" height="444" rx="14" fill="none" stroke="#f5a623" stroke-width="2" stroke-dasharray="9 7"/>
+  <text x="424" y="148" font-size="15" font-weight="bold" fill="#f5a623">CONTAINER · nux-tone (host 8102 → 8000)</text>
+
+  <rect x="36" y="210" width="250" height="170" rx="12" fill="#16202f" stroke="#38e1ff" stroke-width="2"/>
+  <text x="161" y="248" font-size="20" font-weight="bold" fill="#38e1ff" text-anchor="middle">BROWSER</text>
+  <text x="161" y="282" font-size="17" fill="#e8eef7" text-anchor="middle">React SPA</text>
+  <text x="161" y="310" font-size="15" fill="#8fa3bf" text-anchor="middle">Tone editor · Library</text>
+  <text x="161" y="336" font-size="15" fill="#8fa3bf" text-anchor="middle">Preview (AudioWorklet)</text>
+  <text x="161" y="362" font-size="14" fill="#f5a623" text-anchor="middle">HTTPS required</text>
+
+  <rect x="440" y="195" width="290" height="215" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="585" y="235" font-size="20" font-weight="bold" fill="#f5f8fc" text-anchor="middle">FASTAPI</text>
+  <text x="585" y="279" font-size="16" fill="#c6d4e6" text-anchor="middle">/api/* · Basic auth</text>
+  <text x="585" y="307" font-size="16" fill="#c6d4e6" text-anchor="middle">catalog · recipes · tones</text>
+  <text x="585" y="335" font-size="16" fill="#c6d4e6" text-anchor="middle">settings · template (IR)</text>
+  <text x="585" y="363" font-size="16" fill="#c6d4e6" text-anchor="middle">renderer · LLM client</text>
+
+  <rect x="830" y="150" width="320" height="130" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="990" y="190" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">OPENCODE GO · FREE LLM</text>
+  <text x="990" y="224" font-size="16" fill="#c6d4e6" text-anchor="middle">beam-contributor</text>
+  <text x="990" y="250" font-size="16" fill="#c6d4e6" text-anchor="middle">iceman-contributor-free</text>
+
+  <rect x="830" y="315" width="320" height="95" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="990" y="353" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">SQLITE LIBRARY</text>
+  <text x="990" y="381" font-size="15" fill="#c6d4e6" text-anchor="middle">tones · settings tables</text>
+
+  <rect x="830" y="440" width="320" height="85" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="990" y="476" font-size="18" font-weight="bold" fill="#f5f8fc" text-anchor="middle">PREVIEW ASSETS</text>
+  <text x="990" y="502" font-size="15" fill="#c6d4e6" text-anchor="middle">NAM captures · IR · DI · WASM</text>
+
+  <line x1="288" y1="292" x2="436" y2="292" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="362" y="280" font-size="14" fill="#9fb4cc" text-anchor="middle">HTTPS · Basic auth</text>
+
+  <line x1="732" y1="212" x2="826" y2="206" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="780" y="198" font-size="14" fill="#9fb4cc" text-anchor="middle">prompt</text>
+  <line x1="826" y1="238" x2="732" y2="244" stroke="#f5a623" stroke-width="2.5" marker-end="url(#arr2)"/>
+  <text x="780" y="264" font-size="14" fill="#f5a623" text-anchor="middle">JSON spec</text>
+
+  <line x1="732" y1="362" x2="826" y2="362" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="780" y="352" font-size="14" fill="#9fb4cc" text-anchor="middle">CRUD</text>
+
+  <path d="M161,382 V600 H990 V529" fill="none" stroke="#38e1ff" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#arr)"/>
+  <text x="600" y="622" font-size="14" fill="#9fb4cc" text-anchor="middle">serves /preview/* assets (HTTPS only)</text>
+</svg>

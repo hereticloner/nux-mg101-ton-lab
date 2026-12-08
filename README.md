@@ -36,10 +36,6 @@ approximate NAM/IR chain before you ever touch the hardware.
 
 ## Features
 
-<div align="center">
-<img src="docs/assets/illus-youtube.jpg" alt="Play button and electric guitar illustration" width="820">
-</div>
-
 | Feature | What it does |
 |---|---|
 | 🎛️ **Generate** (`Tone Üret`) | Natural language → free OpenCode Go model (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes when no model is available. |
@@ -50,45 +46,27 @@ approximate NAM/IR chain before you ever touch the hardware.
 | ⚙️ **Settings** (`Ayarlar`) | Factory cabinet / template (IR) mode, template upload, LLM model choice. |
 | ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
 
-<div align="center">
-<img src="docs/assets/illus-editor.jpg" alt="Tone editor knob panel illustration" width="820">
-</div>
-
 ## How it works
 
 <div align="center">
-<img src="docs/assets/illus-flow.jpg" alt="From browser prompt to tone spec to pedal illustration" width="820">
+<img src="docs/assets/diagrams/architecture.svg" alt="System architecture diagram" width="100%">
 </div>
 
-```mermaid
-flowchart LR
-    A["Describe a tone<br/>(or paste a YouTube link)"] --> B["Free LLM<br/>OpenCode Go"]
-    B --> C["Tone spec<br/>(JSON)"]
-    C --> D["Tone editor<br/>(10 blocks)"]
-    D --> E["Renderer"]
-    E --> F[".mg101patch<br/>8402 bytes"]
-    F --> G["QuickTone Import<br/>slot 7C"]
-    D -.-> H["Library<br/>(SQLite)"]
-```
+<div align="center">
+<img src="docs/assets/diagrams/generation-flow.svg" alt="Prompt to patch generation flow diagram" width="100%">
+</div>
 
 ### Preview signal chain (approximate)
 
-```mermaid
-flowchart LR
-    DI["DI sample"] --> Gate["Gate"] --> CMP["Compressor"] --> EFX["EFX"]
-    EFX --> Amp["NAM amp"] --> Cab["Cab IR"] --> EQ["EQ"] --> Mod["Mod"]
-    Mod --> DLY["Delay"] --> RVB["Reverb"] --> Lim["Limiter"] --> Out["Master out"]
-```
+<div align="center">
+<img src="docs/assets/diagrams/signal-chain.svg" alt="Preview signal chain diagram" width="100%">
+</div>
 
 This chain is a Web Audio approximation for getting an idea — **it is not the
 MG-101's own DSP**, and final judgement belongs to the device. Details and limits
 are in [Previewing sound](#previewing-sound-approximate) below.
 
 ## Live (2026-12-05)
-
-<div align="center">
-<img src="docs/assets/amps.jpg" alt="Amplifier stack illustration" width="820">
-</div>
 
 - URL: `http://<tailnet-ip>:8102` (tailnet) or `http://<lan-ip>:8102` (LAN)
 - **HTTPS for preview:** `https://<tailnet-host>:8443` (tailnet). The browser
@@ -120,10 +98,6 @@ master. The tone's AMP/CAB choice is mapped to the nearest NAM capture + cab IR;
 effects are approximated with Web Audio nodes. No server CPU is used; files come
 from `/preview/`. **This is not the MG-101's own DSP; it is for getting an idea,
 not for final decisions.**
-
-<div align="center">
-<img src="docs/assets/illus-preview.jpg" alt="Guitar signal flowing as a waveform into a speaker cabinet" width="820">
-</div>
 
 - **Automatic DI selection and manual override:** on every new generation / library
   pick, the panel chooses one of four samples by looking at signals in the prompt +
@@ -198,6 +172,10 @@ LLM_MODEL=beam-contributor
 TZ=Europe/Istanbul
 ```
 
+<div align="center">
+<img src="docs/assets/diagrams/deployment.svg" alt="Deployment diagram" width="100%">
+</div>
+
 ## API summary
 
 `GET /api/health` · `GET /api/catalog` · `GET /api/recipes`
@@ -208,10 +186,16 @@ TZ=Europe/Istanbul
 All endpoints require Basic auth, except `/api/health`, `/icon.svg` and the NAM
 engine files (`/assets/nam-worklet-*`, `/assets/nam-engine-*`).
 
+### Library data model
+
+<div align="center">
+<img src="docs/assets/diagrams/data-model.svg" alt="Library data model diagram" width="100%">
+</div>
+
 ## Format / security
 
 <div align="center">
-<img src="docs/assets/illus-library.jpg" alt="Shelves with tone library boxes and cabinets" width="820">
+<img src="docs/assets/diagrams/patch-format.svg" alt="Patch file layout diagram" width="100%">
 </div>
 
 - `.mg101patch` = **8402 bytes**; name 109, BPM 95/96, selectors 4-14, chain

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="420" rx="16" fill="#0d1420"/>
+  <text x="48" y="52" font-size="30" font-weight="bold" fill="#f5f8fc">Patch file layout</text>
+  <text x="48" y="82" font-size="16" fill="#8fa3bf">Total size 8402 bytes · schematic bar, not to scale</text>
+
+  <!-- segment bar y=170 h=64, x 60..1140 -->
+  <rect x="60"   y="170" width="150" height="64" fill="#1b2a3f" stroke="#38e1ff" stroke-width="2"/>
+  <rect x="210"  y="170" width="90"  height="64" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <rect x="300"  y="170" width="230" height="64" fill="#1b2a3f" stroke="#38e1ff" stroke-width="2"/>
+  <rect x="530"  y="170" width="170" height="64" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <rect x="700"  y="170" width="110" height="64" fill="#1b2a3f" stroke="#f5a623" stroke-width="2"/>
+  <rect x="810"  y="170" width="330" height="64" fill="#131b29" stroke="#2e4a66" stroke-width="2"/>
+
+  <text x="135" y="205" font-size="15" font-weight="bold" fill="#f5f8fc" text-anchor="middle">NAME</text>
+  <text x="255" y="205" font-size="15" font-weight="bold" fill="#f5f8fc" text-anchor="middle">BPM</text>
+  <text x="415" y="205" font-size="15" font-weight="bold" fill="#f5f8fc" text-anchor="middle">BLOCK CHAIN</text>
+  <text x="615" y="205" font-size="15" font-weight="bold" fill="#f5f8fc" text-anchor="middle">SELECTORS</text>
+  <text x="755" y="205" font-size="15" font-weight="bold" fill="#f5f8fc" text-anchor="middle">IR FLAG</text>
+  <text x="975" y="205" font-size="15" fill="#8fa3bf" text-anchor="middle">BLOCK PARAMETERS</text>
+
+  <!-- callouts above -->
+  <line x1="135" y1="170" x2="135" y2="138" stroke="#38e1ff" stroke-width="2"/>
+  <text x="135" y="128" font-size="15" fill="#c6d4e6" text-anchor="middle">offset 109</text>
+  <line x1="255" y1="170" x2="255" y2="138" stroke="#38e1ff" stroke-width="2"/>
+  <text x="255" y="128" font-size="15" fill="#c6d4e6" text-anchor="middle">bytes 95–96</text>
+  <line x1="415" y1="170" x2="415" y2="138" stroke="#38e1ff" stroke-width="2"/>
+  <text x="415" y="128" font-size="15" fill="#c6d4e6" text-anchor="middle">bytes 97–108</text>
+
+  <!-- callouts below -->
+  <line x1="615" y1="234" x2="615" y2="266" stroke="#38e1ff" stroke-width="2"/>
+  <text x="615" y="288" font-size="15" fill="#c6d4e6" text-anchor="middle">bytes 4–14</text>
+  <line x1="755" y1="234" x2="755" y2="266" stroke="#f5a623" stroke-width="2"/>
+  <text x="755" y="288" font-size="15" fill="#f5a623" text-anchor="middle">0x82</text>
+  <line x1="975" y1="234" x2="975" y2="266" stroke="#2e4a66" stroke-width="2"/>
+  <text x="975" y="288" font-size="15" fill="#8fa3bf" text-anchor="middle">bulk of the file</text>
+
+  <rect x="60" y="322" width="1080" height="68" rx="10" fill="none" stroke="#f5a623" stroke-width="2"/>
+  <text x="86" y="352" font-size="16" fill="#f5f8fc">Import permanently writes the selected slot — use the 7C scratch slot.</text>
+  <text x="86" y="378" font-size="16" fill="#8fa3bf">Factory mode zeroes the IR region · template mode preserves CT-BOGNA IR (slot 1A)</text>
+</svg>

@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="1200" height="560" rx="16" fill="#0d1420"/>
+  <text x="48" y="52" font-size="30" font-weight="bold" fill="#f5f8fc">Library data model</text>
+  <text x="48" y="82" font-size="16" fill="#8fa3bf">SQLite · tones.db inside DATA_DIR (./data locally, /data volume in Docker)</text>
+
+  <rect x="60" y="130" width="510" height="250" rx="12" fill="#16202f" stroke="#38e1ff" stroke-width="2"/>
+  <text x="86" y="168" font-size="20" font-weight="bold" fill="#38e1ff">tones</text>
+  <line x1="60" y1="184" x2="570" y2="184" stroke="#2e4a66" stroke-width="2"/>
+  <g font-family="Consolas, monospace" font-size="16" fill="#c6d4e6">
+    <text x="86" y="222">id          TEXT   PRIMARY KEY</text>
+    <text x="86" y="254">name        TEXT</text>
+    <text x="86" y="286">spec_json   TEXT   · tone spec JSON</text>
+    <text x="86" y="318">created_at  TEXT   · UTC ISO</text>
+    <text x="86" y="350" dy="0">updated_at  TEXT   · UTC ISO</text>
+  </g>
+  <text x="86" y="374" font-family="Consolas, monospace" font-size="16" fill="#f5a623">favorite    INTEGER DEFAULT 0</text>
+
+  <rect x="640" y="130" width="500" height="160" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="666" y="168" font-size="20" font-weight="bold" fill="#f5f8fc">settings</text>
+  <line x1="640" y1="184" x2="1140" y2="184" stroke="#2e4a66" stroke-width="2"/>
+  <g font-family="Consolas, monospace" font-size="16" fill="#c6d4e6">
+    <text x="666" y="222">key   TEXT PRIMARY KEY</text>
+    <text x="666" y="254">value TEXT</text>
+  </g>
+  <text x="666" y="284" font-size="14" fill="#8fa3bf">defaults: render_mode=factory · llm_model from env · default_bpm=120</text>
+
+  <rect x="60" y="410" width="1080" height="116" rx="12" fill="none" stroke="#2e4a66" stroke-width="2"/>
+  <circle cx="88" cy="446" r="4" fill="#f5a623"/>
+  <text x="104" y="452" font-size="16" fill="#c6d4e6">First run only: built-in recipes are seeded once (settings.seeded = 1) — deleting all tones does not re-seed.</text>
+  <circle cx="88" cy="480" r="4" fill="#f5a623"/>
+  <text x="104" y="486" font-size="16" fill="#c6d4e6">New tone IDs are tone-&lt;12 hex&gt; from uuid4 · spec_json stores the full tone spec verbatim.</text>
+  <circle cx="88" cy="514" r="4" fill="#f5a623"/>
+  <text x="104" y="520" font-size="16" fill="#c6d4e6">Settings are upserted by key (INSERT … ON CONFLICT DO UPDATE).</text>
+</svg>

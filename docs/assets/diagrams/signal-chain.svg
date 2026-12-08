@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38e1ff"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="400" rx="16" fill="#0d1420"/>
+  <text x="48" y="50" font-size="30" font-weight="bold" fill="#f5f8fc">Preview signal chain</text>
+  <text x="48" y="80" font-size="16" fill="#8fa3bf">Browser Web Audio approximation · not the MG-101 DSP</text>
+
+  <text x="84" y="118" font-size="14" fill="#f5a623" text-anchor="middle">DI auto-select</text>
+  <line x1="84" y1="126" x2="84" y2="146" stroke="#f5a623" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="604" y="118" font-size="14" fill="#f5a623" text-anchor="middle">tone spec: AMP / CAB choice</text>
+  <line x1="604" y1="126" x2="604" y2="146" stroke="#f5a623" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- chain boxes: 11 x 96w, gap 10, start x=36, y=150 h=84 -->
+  <g font-size="17" font-weight="bold" fill="#f5f8fc" text-anchor="middle">
+    <rect x="36"   y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#38e1ff" stroke-width="2"/><text x="84"   y="188">DI</text><text x="84"   y="214" font-size="12" font-weight="normal" fill="#8fa3bf">sample</text>
+    <rect x="142"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="190"  y="188">GATE</text><text x="190"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">worklet</text>
+    <rect x="248"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="296"  y="188">CMP</text><text x="296"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">comp</text>
+    <rect x="354"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="402"  y="188">EFX</text><text x="402"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">fx</text>
+    <rect x="460"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#f5a623" stroke-width="2"/><text x="508"  y="188">NAM</text><text x="508"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">7 captures</text>
+    <rect x="566"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#f5a623" stroke-width="2"/><text x="614"  y="188">CAB IR</text><text x="614"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">4 IRs</text>
+    <rect x="672"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="720"  y="188">EQ</text><text x="720"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">catalog</text>
+    <rect x="778"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="826"  y="188">MOD</text><text x="826"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">mod</text>
+    <rect x="884"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="932"  y="188">DLY</text><text x="932"  y="214" font-size="12" font-weight="normal" fill="#8fa3bf">delay</text>
+    <rect x="990"  y="150" width="96" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="1038" y="188">RVB</text><text x="1038" y="214" font-size="12" font-weight="normal" fill="#8fa3bf">reverb</text>
+    <rect x="1096" y="150" width="68" height="84" rx="10" fill="#16202f" stroke="#2e4a66" stroke-width="2"/><text x="1130" y="188" font-size="15">LIMIT</text><text x="1130" y="214" font-size="12" font-weight="normal" fill="#8fa3bf">out</text>
+  </g>
+  <g stroke="#38e1ff" stroke-width="2.5">
+    <line x1="132" y1="192" x2="141" y2="192" marker-end="url(#arr)"/>
+    <line x1="238" y1="192" x2="247" y2="192" marker-end="url(#arr)"/>
+    <line x1="344" y1="192" x2="353" y2="192" marker-end="url(#arr)"/>
+    <line x1="450" y1="192" x2="459" y2="192" marker-end="url(#arr)"/>
+    <line x1="556" y1="192" x2="565" y2="192" marker-end="url(#arr)"/>
+    <line x1="662" y1="192" x2="671" y2="192" marker-end="url(#arr)"/>
+    <line x1="768" y1="192" x2="777" y2="192" marker-end="url(#arr)"/>
+    <line x1="874" y1="192" x2="883" y2="192" marker-end="url(#arr)"/>
+    <line x1="980" y1="192" x2="989" y2="192" marker-end="url(#arr)"/>
+    <line x1="1086" y1="192" x2="1095" y2="192" marker-end="url(#arr)"/>
+  </g>
+
+  <circle cx="56" cy="288" r="4" fill="#f5a623"/>
+  <text x="72" y="294" font-size="15" fill="#c6d4e6">HTTPS required — AudioWorklet needs a secure context</text>
+  <circle cx="56" cy="320" r="4" fill="#f5a623"/>
+  <text x="72" y="326" font-size="15" fill="#c6d4e6">Only A2-compatible NAM captures · no live input, ready DI samples</text>
+  <circle cx="56" cy="352" r="4" fill="#f5a623"/>
+  <text x="72" y="358" font-size="15" fill="#c6d4e6">Chain rebuilt on block/model change · knob changes apply live</text>
+</svg>

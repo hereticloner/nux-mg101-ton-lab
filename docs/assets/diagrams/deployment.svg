@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" font-family="Segoe UI, Arial, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#38e1ff"/>
+    </marker>
+    <marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#f5a623"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="520" rx="16" fill="#0d1420"/>
+  <text x="48" y="52" font-size="30" font-weight="bold" fill="#f5f8fc">Deployment</text>
+  <text x="48" y="82" font-size="16" fill="#8fa3bf">CasaOS app · single container · secrets stay on the host</text>
+
+  <rect x="40" y="140" width="340" height="290" rx="12" fill="#16202f" stroke="#2e4a66" stroke-width="2"/>
+  <text x="210" y="182" font-size="19" font-weight="bold" fill="#f5f8fc" text-anchor="middle">HOME SERVER</text>
+  <text x="210" y="222" font-size="16" fill="#c6d4e6" text-anchor="middle">CasaOS · Docker Compose</text>
+  <text x="210" y="260" font-size="14" fill="#8fa3bf" text-anchor="middle">volume /DATA/AppData/nux-tone</text>
+  <text x="210" y="284" font-size="14" fill="#8fa3bf" text-anchor="middle">mounted at /data (SQLite)</text>
+  <text x="210" y="322" font-size="16" fill="#f5a623" text-anchor="middle">.env — secrets, host only</text>
+  <text x="210" y="348" font-size="14" fill="#8fa3bf" text-anchor="middle">APP_PASSWORD · LLM_API_KEY</text>
+  <text x="210" y="372" font-size="14" fill="#8fa3bf" text-anchor="middle">never committed to git</text>
+
+  <rect x="470" y="140" width="340" height="290" rx="12" fill="#16202f" stroke="#f5a623" stroke-width="2"/>
+  <text x="640" y="182" font-size="19" font-weight="bold" fill="#f5a623" text-anchor="middle">CONTAINER · nux-tone</text>
+  <text x="640" y="222" font-size="16" fill="#c6d4e6" text-anchor="middle">FastAPI on :8000</text>
+  <text x="640" y="260" font-size="16" fill="#c6d4e6" text-anchor="middle">React UI (static build)</text>
+  <text x="640" y="298" font-size="16" fill="#c6d4e6" text-anchor="middle">/preview assets + NAM WASM</text>
+  <text x="640" y="336" font-size="16" fill="#c6d4e6" text-anchor="middle">tones.db inside /data</text>
+  <text x="640" y="374" font-size="15" fill="#8fa3bf" text-anchor="middle">restart: unless-stopped · mem 512m</text>
+
+  <rect x="900" y="140" width="260" height="290" rx="12" fill="#16202f" stroke="#38e1ff" stroke-width="2"/>
+  <text x="1030" y="182" font-size="19" font-weight="bold" fill="#38e1ff" text-anchor="middle">ACCESS</text>
+  <text x="1030" y="222" font-size="16" fill="#c6d4e6" text-anchor="middle">LAN · http :8102</text>
+  <text x="1030" y="260" font-size="16" fill="#c6d4e6" text-anchor="middle">Tailnet · https :8443</text>
+  <text x="1030" y="284" font-size="14" fill="#8fa3bf" text-anchor="middle">(Tailscale serve)</text>
+  <text x="1030" y="322" font-size="16" fill="#f5a623" text-anchor="middle">Basic auth gate</text>
+  <text x="1030" y="348" font-size="14" fill="#8fa3bf" text-anchor="middle">NAM engine files exempt</text>
+
+  <line x1="382" y1="270" x2="466" y2="270" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="424" y="258" font-size="13" fill="#9fb4cc" text-anchor="middle">compose up</text>
+
+  <line x1="896" y1="270" x2="814" y2="270" stroke="#38e1ff" stroke-width="2.5" marker-end="url(#arr)"/>
+  <text x="855" y="258" font-size="13" fill="#9fb4cc" text-anchor="middle">8102 → 8000</text>
+
+  <path d="M640,138 V112 H1030 V136" fill="none" stroke="#38e1ff" stroke-width="2.5" stroke-dasharray="7 6" marker-end="url(#arr)"/>
+  <text x="835" y="104" font-size="13" fill="#9fb4cc" text-anchor="middle">tailscale serve --https=8443</text>
+
+  <rect x="40" y="452" width="1120" height="44" rx="10" fill="none" stroke="#2e4a66" stroke-width="2"/>
+  <text x="600" y="480" font-size="15" fill="#c6d4e6" text-anchor="middle">The public repo carries placeholders only (env.example) — real secrets never leave the host.</text>
+</svg>
