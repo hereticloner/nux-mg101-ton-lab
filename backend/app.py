@@ -25,7 +25,7 @@ RECORD_SIZE = 8402
 
 
 def _auth_creds():
-    return os.getenv("APP_USERNAME", "kullanici"), os.getenv("APP_PASSWORD", "change-me")
+    return os.getenv("APP_USERNAME", "your-username"), os.getenv("APP_PASSWORD", "change-me")
 
 
 class BasicAuthMiddleware(BaseHTTPMiddleware):

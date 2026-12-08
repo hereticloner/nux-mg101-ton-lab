@@ -25,12 +25,12 @@ services:
 x-casaos:
   architectures:
     - amd64
-  author: kullanici
+  author: your-username
   category: AI
   description:
     en_US: "Personal NUX MG-101 tone designer. Describe a tone, edit it, download an .mg101patch, import it in QuickTone."
     tr_TR: "Kişisel NUX MG-101 ton tasarımcısı. Tonu tarif et, düzenle, .mg101patch indir, QuickTone'da 7C'ye import et."
-  developer: kullanici
+  developer: your-username
   icon: http://<tailnet-ip>:8102/icon.svg
   main: nux-tone
   name:

@@ -12,7 +12,7 @@ fi
 
 PASS=${1:-$(openssl rand -hex 8)}
 cat > "$APP_DIR/.env" <<EOF
-APP_USERNAME=kullanici
+APP_USERNAME=your-username
 APP_PASSWORD=$PASS
 LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
 LLM_API_KEY=$KEY

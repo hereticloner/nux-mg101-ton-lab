@@ -1,98 +1,102 @@
 # MG-101 Ton Lab
 
-Kişisel NUX MG-101 ton tasarımcısı. Sunucuda Docker/CasaOS ile çalışır; tarayıcıdan
-ton tarif edersin, ücretsiz LLM öneriyi JSON spec'e çevirir, istersen knob'ları
-düzeltirsin ve **8402 byte** `.mg101patch` olarak indirirsin. Dosyayı Windows'ta
-QuickTone ile **Import → 7C** yaparsın.
+A personal NUX MG-101 tone designer. It runs on a home server with Docker/CasaOS;
+describe a tone in the browser, a free LLM turns it into a JSON spec, you adjust the
+knobs if you want, and download an **8402-byte** `.mg101patch`. Import it on Windows
+with QuickTone via **Import → 7C**.
 
-> Sunucu gitar prosesörüne erişemez. Uygulama dosya üretir; cihaza yazma QuickTone
-> Import ile yapılır. QuickTone açıkken MIDI portu kilitli olduğu için doğrudan
-> MIDI yolu kullanılmaz.
+> The server cannot reach the guitar processor. The app produces a file; writing to
+> the device is done with QuickTone Import. Direct MIDI is not used because QuickTone
+> locks the MIDI port while it is open.
 
-## Canlı (2026-12-05)
+## Live (2026-12-05)
 
-- URL: `http://<tailnet-ip>:8102` (tailnet) veya `http://<lan-ip>:8102` (LAN)
-- **Önizleme için HTTPS:** `https://<tailnet-host>:8443` (tailnet). Tarayıcı
-  ses motoru (AudioWorklet) yalnız güvenli bağlamda çalışır; LAN HTTP'de önizleme
-  düğmesi uyarı gösterir, üretim/indirme çalışmaya devam eder.
-- Kullanıcı: `kullanici`; şifre: sunucudaki `~/nux-tone-app/.env` içinde
-  (kurulum çıktısında `password=...` yazdı)
+- URL: `http://<tailnet-ip>:8102` (tailnet) or `http://<lan-ip>:8102` (LAN)
+- **HTTPS for preview:** `https://<tailnet-host>:8443` (tailnet). The browser
+  audio engine (AudioWorklet) only runs in a secure context; on LAN HTTP the preview
+  button shows a warning, while generation/download keep working.
+- Username: `your-username`; password: in the server's `~/nux-tone-app/.env`
+  (the install output printed `password=...`)
 - CasaOS app: `nux-tone`; compose `/var/lib/casaos/apps/nux-tone/docker-compose.yml`
-- Sağlık: `GET /api/health` → 200; UI `/` → 200
-- Yeniden deploy: `cd ~/nux-tone-app && sh deploy/deploy.sh`
-- Şifre değiştirme: `.env` içindeki `APP_PASSWORD` satırını düzelt, sonra
+- Health: `GET /api/health` → 200; UI `/` → 200
+- Redeploy: `cd ~/nux-tone-app && sh deploy/deploy.sh`
+- Change password: edit the `APP_PASSWORD` line in `.env`, then
   `docker compose up -d`
 
-**Doğrulanan:** backend `16 passed` pytest; UI'de gerçek LLM ile ton üretimi
-(`beam-contributor`), YouTube link-only üretim (başlık/kanal), `.mg101patch` indirme
-**8402 byte**, kütüphaneye kaydetme, kütüphane listesi; frontend `56/56` test ve
-build yeşil. Yaklaşık zincirin tarayıcıda kulakla doğrulaması bekliyor.
+**Verified:** backend `16 passed` pytest; real-LLM tone generation in the UI
+(`beam-contributor`), YouTube link-only generation (title/channel), `.mg101patch`
+download (**8402 bytes**), saving tones to the library, library listing; frontend
+`56/56` tests and build green. Listening check of the approximate chain in the
+browser is still pending.
 
-**Ücretsiz model:** varsayılan `beam-contributor`; Ayarlar'dan
-`iceman-contributor-free` seçilebilir. İkisi de OpenCode Go üzerinde **0 maliyet**.
-Prompt/çıktı sağlayıcı tarafından eğitim/iyileştirme için kullanılabilir; hassas
-metin yazma.
+**Free models:** default `beam-contributor`; `iceman-contributor-free` can be
+selected in Settings. Both run on OpenCode Go at **zero cost**. Prompts/outputs may
+be used by the provider for training/improvement; do not write sensitive text.
 
-## Ne var?
+## What's inside
 
-- **Tone Üret:** doğal dil → ücretsiz OpenCode Go modeli (`beam-contributor` /
-  `iceman-contributor-free`) → ton spec'i. Model yoksa/başarısızsa hazır tarif.
-- **YouTube linki:** video başlığı/kanalı oEmbed ile çekilir ve LLM'e referans verilir.
-  Ses analizi değil; başlık yanıltıcıysa şarkı adını yaz.
-- **Ton Editörü:** 10 blok (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD, DLY, RVB),
-  model seçimi ve 0–100 knob'lar; fabrika kabinleri varsayılan.
-- **Sesi Önizle:** tek panel, tek mod. Yaklaşık zincir: DI → gate → CMP → EFX →
-  NAM amfi → kabin IR → EQ → mod → delay → reverb → limiter → master. Gitar
-  örneği (DI) otomatik seçilir veya elle değiştirilir. MG-101'in birebir sesi
-  değil; ayrıntı aşağıda.
-- **Kütüphane:** kaydet, aç, indir, sil.
-- **Ayarlar:** fabrika kabini / template (IR) modu, template yükleme, LLM modeli.
-- **Yardım:** QuickTone import adımları, format ve port notu.
+- **Generate** (`Tone Üret`): natural language → free OpenCode Go model
+  (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes are
+  used when no model is available or generation fails.
+- **YouTube link:** the video title/channel are fetched via oEmbed and passed to the
+  LLM as a reference. No audio analysis; if the title is misleading, type the song
+  name instead.
+- **Tone Editor** (`Ton Editörü`): 10 blocks (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD,
+  DLY, RVB), model selection and 0–100 knobs; factory cabinets by default.
+- **Preview Sound** (`Sesi Önizle`): one panel, one mode. Approximate chain:
+  DI → gate → CMP → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter →
+  master. The guitar sample (DI) is chosen automatically or manually. It is not the
+  exact MG-101 sound; details below.
+- **Library** (`Kütüphane`): save, open, download, delete.
+- **Settings** (`Ayarlar`): factory cabinet / template (IR) mode, template upload,
+  LLM model.
+- **Help** (`Yardım`): QuickTone import steps, format and port notes.
 
-## Sesi önizleme (yaklaşık)
+## Previewing sound (approximate)
 
-`Sesi Önizle` paneli **tek moddur**: DI → gate → kompresör → EFX → NAM amfi →
-kabin IR → EQ → mod → delay → reverb → limiter → master zincirini kurar. Tonun
-AMP/CAB seçimi en yakın NAM capture + kabin IR'ına eşlenir; efektler Web Audio
-düğümleriyle yaklaşık olarak modellenir. Sunucu CPU'su kullanılmaz; dosyalar
-`/preview/` altından gelir. **MG-101'in kendi DSP'si değildir; karar için değil,
-fikir içindir.**
+The **Preview Sound** panel is **single-mode**: it builds the chain DI → gate →
+compressor → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter →
+master. The tone's AMP/CAB choice is mapped to the nearest NAM capture + cab IR;
+effects are approximated with Web Audio nodes. No server CPU is used; files come
+from `/preview/`. **This is not the MG-101's own DSP; it is for getting an idea,
+not for final decisions.**
 
-- **Otomatik DI seçimi ve elle geçersiz kılma:** her yeni üretimde / kütüphane
-  seçiminde panel prompt + ton adındaki sinyale, sinyal yoksa amfi gain'ine bakarak
-  dört örnekten birini seçer. Metin anahtarları sırayla lead → clean → metal →
-  crunch; metin yoksa normalize gain ≤0.35 clean, ≤0.65 crunch, üstü metal seçer.
-  Clean ailesi amfiler metal'e, high-gain ailesi clean'e zorlanmaz. "Otomatik"
-  chip'i otomatik seçime döndürür; dört DI chip'inden biriyle **elle seçim**
-  yapılabilir. Elle seçim aynı ton içinde kalır, yeni üretimde otomatik seçime döner.
-- **Yaklaşık sınırlar:** gate bir AudioWorklet ile kurulur (HTTPS şart); reverb
-  süresi seçilen reverb tipinin IR'ına sabittir, decay knob'ı gerçek IR'da
-  duyulmaz; yalnız **A2 uyumlu** NAM capture'ları çalınır; canlı giriş (mikrofon /
-  ses arayüzü) yoktur, hazır DI örnekleri kullanılır. EQ katalog frekanslarını
-  kullanır; bazı mod/pitch tipleri chorus'a düşer veya desteklenmez ve doğrudan
-  geçer. Blok aç/kapa veya model değişiminde zincir yeniden kurulur; knob
-  değişiklikleri canlı uygulanır.
-- 7 model: Roland JC-120, Fender Deluxe, Vox AC10, Marshall JCM800, Dumble ODS,
-  Ampeg V-2, EVH 5153. 25 MG-101 amfisi bunlara eşlenir.
-- 4 kabin IR'ı: Mesa 412, Celestion G12, Eminence Governor, Ampeg 8x10. 27 MG-101
-  kabini bunlara eşlenir.
-- 4 DI örneği: jazz/clean, crunch ritim, thrash ritim (metal), lead.
-- Reverb IR'ları: `plate` / `spring` demo dosyaları, `room` / `hall` üretilmiş
-  impulse'lar. Kaynak ve lisans: `frontend/public/preview/CREDITS.md`.
-- **HTTPS zorunlu:** AudioWorklet güvenli bağlam ister. Tailnet HTTPS adresini
-  kullan: `https://<tailnet-host>:8443`. LAN HTTP'de panel uyarı
-  gösterir ve AudioContext oluşturulmaz; ton üretimi / indirme çalışmaya devam
-  eder. Tailscale serve hedefi:
+- **Automatic DI selection and manual override:** on every new generation / library
+  pick, the panel chooses one of four samples by looking at signals in the prompt +
+  tone name, falling back to amp gain when there is no signal. Text keys are checked
+  in order: lead → clean → metal → crunch; without text, normalized gain ≤0.35 picks
+  clean, ≤0.65 picks crunch, above that metal. Clean-family amps are never forced to
+  metal, nor high-gain amps to clean. The "Automatic" chip returns to auto-selection;
+  any of the four DI chips can be picked **manually**. A manual choice stays within
+  the same tone and resets to automatic on the next generation.
+- **Approximate limits:** the gate is an AudioWorklet (HTTPS required); reverb length
+  is fixed by the chosen reverb type's IR, so the decay knob is not audible with a
+  real IR; only **A2-compatible** NAM captures play; there is no live input
+  (microphone/audio interface), ready DI samples are used. EQ uses catalog
+  frequencies; some mod/pitch types fall back to chorus or are unsupported and pass
+  through directly. Toggling a block or changing a model rebuilds the chain; knob
+  changes apply live.
+- 7 models: Roland JC-120, Fender Deluxe, Vox AC10, Marshall JCM800, Dumble ODS,
+  Ampeg V-2, EVH 5153. The 25 MG-101 amps map onto these.
+- 4 cab IRs: Mesa 412, Celestion G12, Eminence Governor, Ampeg 8x10. The 27 MG-101
+  cabinets map onto these.
+- 4 DI samples: jazz/clean, crunch rhythm, thrash rhythm (metal), lead.
+- Reverb IRs: demo `plate` / `spring` files, generated `room` / `hall` impulses.
+  Source and license: `frontend/public/preview/CREDITS.md`.
+- **HTTPS required:** AudioWorklet needs a secure context. Use the tailnet HTTPS
+  address: `https://<tailnet-host>:8443`. On LAN HTTP the panel shows a
+  warning and no AudioContext is created; tone generation / download keep working.
+  Tailscale serve target:
   `docker exec tailscale tailscale serve --bg --https=8443 http://127.0.0.1:8102`.
-- Basic auth istisnası: `/assets/nam-worklet-*` ve `/assets/nam-engine-*` şifresiz
-  erişilir, çünkü AudioWorklet modül isteği Basic auth başlığını taşımaz. Diğer tüm
-  uçlar korumalıdır.
-- `.ir` / `.di` uzantıları bilerek `.wav` değil: IDM tarayıcı eklentisi `.wav`
-  isteklerini kesip boş yanıt (204) döndürüyor ve decode'u bozuyor. Dosyalar normal
-  48 kHz WAV'dır. Ayrıntı: `frontend/public/preview/CREDITS.md`.
-- Final tonu 7C'ye import edip cihazda dinle.
+- Basic-auth exception: `/assets/nam-worklet-*` and `/assets/nam-engine-*` are
+  accessible without a password because AudioWorklet module requests do not carry
+  the Basic auth header. Every other endpoint is protected.
+- The `.ir` / `.di` extensions are deliberately not `.wav`: a browser download
+  extension intercepts `.wav` requests and returns an empty response (204), breaking
+  decode. The files are plain 48 kHz WAV. Details: `frontend/public/preview/CREDITS.md`.
+- Import the final tone into slot 7C and listen on the device.
 
-## Yerel geliştirme
+## Local development
 
 ```bash
 # backend
@@ -102,14 +106,14 @@ uvicorn app:app --app-dir backend --reload --port 8000
 ```
 
 ```bash
-# frontend (ayrı terminal)
+# frontend (separate terminal)
 cd frontend
 npm install
 npm run dev
 ```
 
-Vite `/api` isteklerini `127.0.0.1:8000`'e proxy'ler. Tarayıcı Basic auth sorar;
-`.env` yoksa `APP_USERNAME=kullanici`, `APP_PASSWORD=change-me` varsayılır.
+Vite proxies `/api` requests to `127.0.0.1:8000`. The browser asks for Basic auth;
+without a `.env`, `APP_USERNAME=your-username` and `APP_PASSWORD=change-me` are assumed.
 
 ## Docker
 
@@ -118,41 +122,42 @@ docker build -t nux-tone-app:latest .
 docker compose up -d
 ```
 
-Sunucuda gerçek `.env` `~/nux-tone-app/.env`; compose onu okur. Git'e
-girmez. Şablon:
+On the server the real `.env` is `~/nux-tone-app/.env`; compose reads it.
+It never enters git. Template:
 
 ```
-APP_USERNAME=kullanici
-APP_PASSWORD=<güçlü-şifre>
+APP_USERNAME=your-username
+APP_PASSWORD=<strong-password>
 LLM_BASE_URL=https://opencode.ai/inference/go/openai/v1
-LLM_API_KEY=<OpenCode Go anahtarı>
+LLM_API_KEY=<OpenCode Go key>
 LLM_MODEL=beam-contributor
 TZ=Europe/Istanbul
 ```
 
-## API özeti
+## API summary
 
 `GET /api/health` · `GET /api/catalog` · `GET /api/recipes`
 `POST /api/generate` · `POST /api/render`
 `GET/POST /api/tones` · `GET/PUT/DELETE /api/tones/{id}`
 `GET/PUT /api/settings` · `POST/DELETE /api/template`
 
-Tüm uçlar Basic auth ister; `/api/health`, `/icon.svg` ve NAM engine dosyaları
-(`/assets/nam-worklet-*`, `/assets/nam-engine-*`) hariç.
+All endpoints require Basic auth, except `/api/health`, `/icon.svg` and the NAM
+engine files (`/assets/nam-worklet-*`, `/assets/nam-engine-*`).
 
-## Format / güvenlik
+## Format / security
 
-- `.mg101patch` = **8402 byte**; isim 109, BPM 95/96, seçiciler 4-14, zincir 97-108,
-  IR 0x82. Renderer `backend/renderer.py`; katalog `backend/catalog/`.
-- Import **seçilen slotu kalıcı yazar**; 7C scratch slotu kullan.
-- Fabrika kabini modu IR bölgesini sıfırlar; template modu 1A'daki `CT-BOGNA` IR'ini
-  korur.
-- Önizleme varlıkları (`/preview/models/*.nam`, `/preview/irs/*.ir`,
-  `/preview/inputs/*.di`) şifre ister; yalnız NAM engine dosyaları şifresizdir.
-- Ücretsiz modeller prompt/çıktıyı eğitim/iyileştirme için kullanabilir; ton
-  istekleri hassas değilse sorun değil. Hassas metin yazma.
+- `.mg101patch` = **8402 bytes**; name 109, BPM 95/96, selectors 4-14, chain
+  97-108, IR 0x82. Renderer: `backend/renderer.py`; catalog: `backend/catalog/`.
+- Import **permanently writes the selected slot**; use the 7C scratch slot.
+- Factory-cabinet mode zeroes the IR region; template mode keeps the `CT-BOGNA` IR
+  in slot 1A.
+- Preview assets (`/preview/models/*.nam`, `/preview/irs/*.ir`,
+  `/preview/inputs/*.di`) require a password; only the NAM engine files are open.
+- Free models may use prompts/outputs for training; fine for non-sensitive tone
+  requests. Do not write sensitive text.
 
-## Kaynak
+## Sources
 
-Motor ve ton rehberi: `../NUX-MG101-Preset-Uretici/` (`TONES.md`, `PROMPT.md`,
-`nux_tone.py`). Katalog `gohyperdev/mg101-studio` (MIT) kaynaklıdır.
+Engine and tone guide: `../NUX-MG101-Preset-Uretici/` (private sibling project;
+`TONES.md`, `PROMPT.md`, `nux_tone.py`). Catalog data derives from
+`gohyperdev/mg101-studio` (MIT).
