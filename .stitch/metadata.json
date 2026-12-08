@@ -1,0 +1,16 @@
+{
+  "projectId": "12422823729483634015",
+  "title": "MG-101 Ton Lab",
+  "designSystem": {
+    "assetId": "17475618587873804235",
+    "displayName": "MG-101 Dark Amber",
+    "version": "1"
+  },
+  "screens": [
+    {
+      "id": "5e5d35341bc4400eab24f03309805411",
+      "title": "Ayarlar - ToneCraft",
+      "deviceType": "DESKTOP"
+    }
+  ]
+}

@@ -760,7 +760,7 @@ export default function App() {
                         <strong>{label}…</strong>
                         <span className="muted small mono">{formatTime(analyzeElapsed)}</span>
                       </div>
-                      <div className="analyze-bar"><span /></div>
+                      <div className="analyze-bar" role="progressbar" aria-label="Analiz ilerlemesi"><span /></div>
                       <ol className="analyze-steps">
                         {ANALYZE_STEPS.map((s, i) => (
                           <li key={s.key} className={i < idx ? "done" : i === idx ? "active" : ""}>
@@ -1050,7 +1050,12 @@ export default function App() {
             <div className="view">
               <div className="section-head">
                 <h2 className="view-title mono">AYARLAR</h2>
+                <span className="settings-pill">
+                  <span className={`dot ${health?.llm ? "green" : "gray"}`} aria-hidden="true" />
+                  {health?.llm ? "LLM hazır" : "Manuel mod"}
+                </span>
               </div>
+              <p className="muted small" style={{ marginTop: 0 }}>Değişiklikler otomatik kaydedilir.</p>
 
               <div className="settings-grid">
                 <section className="panel">
@@ -1059,11 +1064,13 @@ export default function App() {
                   <div className="radio-group">
                     <label className={`radio-card ${ (settings?.render_mode || "factory") === "factory" ? "active" : ""}`}>
                       <input type="radio" name="render_mode" value="factory" checked={(settings?.render_mode || "factory") === "factory"} onChange={() => saveSettings({ render_mode: "factory" })} />
+                      <span className="radio-dot" aria-hidden="true" />
                       <span className="radio-title">Fabrika kabinleri</span>
                       <span className="muted small">Template yok, IR temizlenir.</span>
                     </label>
                     <label className={`radio-card ${settings?.render_mode === "template" ? "active" : ""}`}>
                       <input type="radio" name="render_mode" value="template" checked={settings?.render_mode === "template"} onChange={() => saveSettings({ render_mode: "template" })} />
+                      <span className="radio-dot" aria-hidden="true" />
                       <span className="radio-title">Template (IR)</span>
                       <span className="muted small">/data/template.mg101patch içindeki IR kullanılır.</span>
                     </label>
