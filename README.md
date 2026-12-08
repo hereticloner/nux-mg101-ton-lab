@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/cf-illus-hero.jpg" alt="MG-101 Ton Lab — processor, guitar and cabinet illustration" width="640">
+<img src="docs/assets/hero.jpg" alt="MG-101 Ton Lab — processor, guitar and cabinet illustration" width="100%">
 
 # MG-101 Ton Lab
 
@@ -36,6 +36,10 @@ approximate NAM/IR chain before you ever touch the hardware.
 
 ## Features
 
+<div align="center">
+<img src="docs/assets/illus-youtube.jpg" alt="Play button and electric guitar illustration" width="820">
+</div>
+
 | Feature | What it does |
 |---|---|
 | 🎛️ **Generate** (`Tone Üret`) | Natural language → free OpenCode Go model (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes when no model is available. |
@@ -47,10 +51,14 @@ approximate NAM/IR chain before you ever touch the hardware.
 | ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
 
 <div align="center">
-<img src="docs/assets/cf-illus-pedals.jpg" alt="Effect pedalboard illustration" width="640">
+<img src="docs/assets/illus-editor.jpg" alt="Tone editor knob panel illustration" width="820">
 </div>
 
 ## How it works
+
+<div align="center">
+<img src="docs/assets/illus-flow.jpg" alt="From browser prompt to tone spec to pedal illustration" width="820">
+</div>
 
 ```mermaid
 flowchart LR
@@ -77,6 +85,10 @@ MG-101's own DSP**, and final judgement belongs to the device. Details and limit
 are in [Previewing sound](#previewing-sound-approximate) below.
 
 ## Live (2026-12-05)
+
+<div align="center">
+<img src="docs/assets/amps.jpg" alt="Amplifier stack illustration" width="820">
+</div>
 
 - URL: `http://<tailnet-ip>:8102` (tailnet) or `http://<lan-ip>:8102` (LAN)
 - **HTTPS for preview:** `https://<tailnet-host>:8443` (tailnet). The browser
@@ -108,6 +120,10 @@ master. The tone's AMP/CAB choice is mapped to the nearest NAM capture + cab IR;
 effects are approximated with Web Audio nodes. No server CPU is used; files come
 from `/preview/`. **This is not the MG-101's own DSP; it is for getting an idea,
 not for final decisions.**
+
+<div align="center">
+<img src="docs/assets/illus-preview.jpg" alt="Guitar signal flowing as a waveform into a speaker cabinet" width="820">
+</div>
 
 - **Automatic DI selection and manual override:** on every new generation / library
   pick, the panel chooses one of four samples by looking at signals in the prompt +
@@ -193,6 +209,10 @@ All endpoints require Basic auth, except `/api/health`, `/icon.svg` and the NAM
 engine files (`/assets/nam-worklet-*`, `/assets/nam-engine-*`).
 
 ## Format / security
+
+<div align="center">
+<img src="docs/assets/illus-library.jpg" alt="Shelves with tone library boxes and cabinets" width="820">
+</div>
 
 - `.mg101patch` = **8402 bytes**; name 109, BPM 95/96, selectors 4-14, chain
   97-108, IR 0x82. Renderer: `backend/renderer.py`; catalog: `backend/catalog/`.
