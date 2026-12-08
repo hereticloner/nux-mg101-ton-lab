@@ -1,13 +1,76 @@
+<div align="center">
+
+<img src="docs/assets/hero.svg" alt="MG-101 Ton Lab — processor, knobs and speaker cabinet illustration" width="100%">
+
 # MG-101 Ton Lab
 
-A personal NUX MG-101 tone designer. It runs on a home server with Docker/CasaOS;
-describe a tone in the browser, a free LLM turns it into a JSON spec, you adjust the
-knobs if you want, and download an **8402-byte** `.mg101patch`. Import it on Windows
-with QuickTone via **Import → 7C**.
+**Describe a tone. Download a patch. Plug in and play.**
+
+A personal NUX MG-101 tone designer that runs on a home server (Docker/CasaOS):
+type what you hear in your head, a free LLM turns it into a tone spec, you tweak
+the knobs, and you download an **8402-byte** `.mg101patch` to import into slot
+**7C** with QuickTone. The browser can also preview the tone through an
+approximate NAM/IR chain before you ever touch the hardware.
+
+[![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](#)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](#)
+[![React](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](#)
+[![Docker](https://img.shields.io/badge/Docker-CasaOS-2496ED?logo=docker&logoColor=white)](#)
+
+</div>
 
 > The server cannot reach the guitar processor. The app produces a file; writing to
 > the device is done with QuickTone Import. Direct MIDI is not used because QuickTone
 > locks the MIDI port while it is open.
+
+## At a glance
+
+| | |
+|---|---|
+| 🎛️ **Patch format** | `.mg101patch`, exactly **8402 bytes** |
+| 📥 **Import** | QuickTone → slot **7C** (scratch slot) |
+| 🔊 **Amps** | 25 MG-101 amps mapped to 7 NAM captures |
+| 🗄️ **Cabinets** | 27 MG-101 cabs mapped to 4 impulse responses |
+| 🎧 **Preview** | Approximate browser chain (NAM + IR, HTTPS only) |
+| 💸 **LLM cost** | $0 — free OpenCode Go models |
+
+## Features
+
+| Feature | What it does |
+|---|---|
+| 🎛️ **Generate** (`Tone Üret`) | Natural language → free OpenCode Go model (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes when no model is available. |
+| 🔗 **YouTube link** | Video title/channel via oEmbed passed to the LLM as a reference. No audio analysis — if the title misleads, type the song name. |
+| 🎚️ **Tone Editor** (`Ton Editörü`) | 10 blocks (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD, DLY, RVB), model picker, 0–100 knobs; factory cabinets by default. |
+| 🔊 **Preview Sound** (`Sesi Önizle`) | One-panel approximate preview: DI → gate → CMP → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter. |
+| 🗂️ **Library** (`Kütüphane`) | Save, open, download and delete tones (SQLite). |
+| ⚙️ **Settings** (`Ayarlar`) | Factory cabinet / template (IR) mode, template upload, LLM model choice. |
+| ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Describe a tone<br/>(or paste a YouTube link)"] --> B["Free LLM<br/>OpenCode Go"]
+    B --> C["Tone spec<br/>(JSON)"]
+    C --> D["Tone editor<br/>(10 blocks)"]
+    D --> E["Renderer"]
+    E --> F[".mg101patch<br/>8402 bytes"]
+    F --> G["QuickTone Import<br/>slot 7C"]
+    D -.-> H["Library<br/>(SQLite)"]
+```
+
+### Preview signal chain (approximate)
+
+```mermaid
+flowchart LR
+    DI["DI sample"] --> Gate["Gate"] --> CMP["Compressor"] --> EFX["EFX"]
+    EFX --> Amp["NAM amp"] --> Cab["Cab IR"] --> EQ["EQ"] --> Mod["Mod"]
+    Mod --> DLY["Delay"] --> RVB["Reverb"] --> Lim["Limiter"] --> Out["Master out"]
+```
+
+This chain is a Web Audio approximation for getting an idea — **it is not the
+MG-101's own DSP**, and final judgement belongs to the device. Details and limits
+are in [Previewing sound](#previewing-sound-approximate) below.
 
 ## Live (2026-12-05)
 
@@ -32,25 +95,6 @@ browser is still pending.
 **Free models:** default `beam-contributor`; `iceman-contributor-free` can be
 selected in Settings. Both run on OpenCode Go at **zero cost**. Prompts/outputs may
 be used by the provider for training/improvement; do not write sensitive text.
-
-## What's inside
-
-- **Generate** (`Tone Üret`): natural language → free OpenCode Go model
-  (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes are
-  used when no model is available or generation fails.
-- **YouTube link:** the video title/channel are fetched via oEmbed and passed to the
-  LLM as a reference. No audio analysis; if the title is misleading, type the song
-  name instead.
-- **Tone Editor** (`Ton Editörü`): 10 blocks (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD,
-  DLY, RVB), model selection and 0–100 knobs; factory cabinets by default.
-- **Preview Sound** (`Sesi Önizle`): one panel, one mode. Approximate chain:
-  DI → gate → CMP → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter →
-  master. The guitar sample (DI) is chosen automatically or manually. It is not the
-  exact MG-101 sound; details below.
-- **Library** (`Kütüphane`): save, open, download, delete.
-- **Settings** (`Ayarlar`): factory cabinet / template (IR) mode, template upload,
-  LLM model.
-- **Help** (`Yardım`): QuickTone import steps, format and port notes.
 
 ## Previewing sound (approximate)
 

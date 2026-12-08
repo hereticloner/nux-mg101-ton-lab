@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 420" role="img" aria-label="MG-101 tone processor illustration">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b0e14"/>
+      <stop offset="0.55" stop-color="#121826"/>
+      <stop offset="1" stop-color="#0d1322"/>
+    </linearGradient>
+    <linearGradient id="unit" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#232c42"/>
+      <stop offset="1" stop-color="#161d2e"/>
+    </linearGradient>
+    <linearGradient id="screen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e2a3a"/>
+      <stop offset="1" stop-color="#0a1c29"/>
+    </linearGradient>
+    <radialGradient id="knobA" cx="0.35" cy="0.3" r="0.9">
+      <stop offset="0" stop-color="#ffd08a"/>
+      <stop offset="0.55" stop-color="#f5a623"/>
+      <stop offset="1" stop-color="#9a6410"/>
+    </radialGradient>
+    <radialGradient id="knobB" cx="0.35" cy="0.3" r="0.9">
+      <stop offset="0" stop-color="#a8d4ff"/>
+      <stop offset="0.55" stop-color="#4da3ff"/>
+      <stop offset="1" stop-color="#1d5fa8"/>
+    </radialGradient>
+    <pattern id="dots" width="36" height="36" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.6" fill="#ffffff" opacity="0.05"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="420" fill="url(#bg)"/>
+  <rect width="1200" height="420" fill="url(#dots)"/>
+
+  <!-- signal waveform sweeping behind the unit -->
+  <polyline points="0,300 90,300 130,250 170,345 210,285 250,300 330,300 380,240 430,355 480,290 530,300 620,300 670,235 720,360 770,285 820,300 900,300 950,255 1000,340 1050,300 1200,300"
+            fill="none" stroke="#38e1ff" stroke-width="3" opacity="0.28" stroke-linejoin="round"/>
+
+  <!-- cable from left -->
+  <path d="M-10,330 C150,330 210,300 300,285" fill="none" stroke="#3a465f" stroke-width="7" stroke-linecap="round"/>
+  <path d="M900,285 C990,300 1060,330 1210,330" fill="none" stroke="#3a465f" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- speaker cabinet (right) -->
+  <g>
+    <rect x="940" y="150" width="190" height="170" rx="10" fill="#1a2133" stroke="#2e3a52" stroke-width="2"/>
+    <circle cx="1035" cy="235" r="58" fill="#11172a" stroke="#33415e" stroke-width="3"/>
+    <circle cx="1035" cy="235" r="38" fill="#0c1120" stroke="#2a3752" stroke-width="2"/>
+    <circle cx="1035" cy="235" r="18" fill="#1c2740"/>
+    <rect x="975" y="168" width="120" height="10" rx="5" fill="#2a3752" opacity="0.7"/>
+  </g>
+
+  <!-- processor unit (center) -->
+  <g>
+    <rect x="290" y="110" width="620" height="190" rx="18" fill="url(#unit)" stroke="#35466a" stroke-width="2"/>
+    <rect x="290" y="110" width="620" height="190" rx="18" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="10"/>
+    <!-- screen -->
+    <rect x="326" y="134" width="300" height="86" rx="8" fill="url(#screen)" stroke="#1f4b66" stroke-width="2"/>
+    <polyline points="342,190 372,190 392,158 414,214 436,172 456,190 496,190 516,150 538,222 560,178 580,190 612,190"
+              fill="none" stroke="#38e1ff" stroke-width="3" stroke-linejoin="round"/>
+    <!-- level bars -->
+    <rect x="650" y="150" width="14" height="52" rx="4" fill="#38e1ff" opacity="0.85"/>
+    <rect x="672" y="166" width="14" height="36" rx="4" fill="#f5a623" opacity="0.85"/>
+    <rect x="694" y="180" width="14" height="22" rx="4" fill="#4da3ff" opacity="0.85"/>
+    <!-- status LEDs -->
+    <circle cx="756" cy="158" r="6" fill="#5dff8f"/>
+    <circle cx="782" cy="158" r="6" fill="#f5a623"/>
+    <circle cx="808" cy="158" r="6" fill="#4da3ff" opacity="0.5"/>
+    <circle cx="834" cy="158" r="6" fill="#38e1ff" opacity="0.5"/>
+    <rect x="748" y="182" width="112" height="8" rx="4" fill="#2a3752"/>
+    <rect x="748" y="198" width="84" height="8" rx="4" fill="#2a3752"/>
+    <!-- knobs -->
+    <g stroke="#0b0e14" stroke-width="2">
+      <circle cx="368" cy="262" r="21" fill="url(#knobA)"/>
+      <circle cx="448" cy="262" r="21" fill="url(#knobB)"/>
+      <circle cx="528" cy="262" r="21" fill="url(#knobA)"/>
+      <circle cx="608" cy="262" r="21" fill="url(#knobB)"/>
+      <circle cx="688" cy="262" r="21" fill="url(#knobA)"/>
+      <circle cx="768" cy="262" r="21" fill="url(#knobB)"/>
+      <circle cx="848" cy="262" r="21" fill="url(#knobA)"/>
+    </g>
+    <g stroke="#0b0e14" stroke-width="3" stroke-linecap="round">
+      <line x1="368" y1="262" x2="360" y2="246"/>
+      <line x1="448" y1="262" x2="458" y2="248"/>
+      <line x1="528" y1="262" x2="520" y2="247"/>
+      <line x1="608" y1="262" x2="616" y2="250"/>
+      <line x1="688" y1="262" x2="681" y2="246"/>
+      <line x1="768" y1="262" x2="776" y2="249"/>
+      <line x1="848" y1="262" x2="841" y2="247"/>
+    </g>
+    <!-- footswitches -->
+    <rect x="330" y="292" width="52" height="10" rx="5" fill="#2a3752"/>
+    <rect x="818" y="292" width="52" height="10" rx="5" fill="#2a3752"/>
+  </g>
+
+  <!-- soft ground shadow -->
+  <ellipse cx="600" cy="342" rx="430" ry="16" fill="#000000" opacity="0.35"/>
+</svg>
