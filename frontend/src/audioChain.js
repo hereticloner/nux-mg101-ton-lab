@@ -1,6 +1,6 @@
 // Approximate Web Audio chain for the MG-101 preview. MG-101 is not modelled exactly.
 import { NamEngine } from "neural-amp-modeler-wasm/engine";
-import { dbToGain, irInBandGainDb, bufferRmsDb } from "./irGain.js";
+import { dbToGain, irInBandGainDb } from "./irGain.js";
 import { gateThresholdDb, gateReleaseSec } from "./gateMath.js";
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -444,7 +444,8 @@ export async function createChain(ctx, { modelUrl, irUrl, inputUrl, params, reve
   } catch {
     throw new Error("Örnek gitar kaydı yüklenemedi.");
   }
-  const inputTrim = gain(ctx, dbToGain(clamp(-18 - bufferRmsDb(inputBuffer), -18, 12)));
+  // DI dogal seviyesinde girer; seviye normalizasyonu capture karakterini bozar.
+  const inputTrim = gain(ctx, 1);
   const inputAnalyser = ctx.createAnalyser();
   const outputAnalyser = ctx.createAnalyser();
 

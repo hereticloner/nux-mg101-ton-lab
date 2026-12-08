@@ -90,3 +90,14 @@ def resolve_capture(amp_name: str) -> Path:
     if server_demo.exists():
         return server_demo
     return demo_models_dir() / demo_file
+
+
+def capture_gear_type(path) -> str:
+    """Capture metadata'sindan gear_type okur (orn. 'amp_cab', 'amp_head'); yoksa ''."""
+    try:
+        import json
+
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        return str((data.get("metadata") or {}).get("gear_type") or "")
+    except Exception:  # noqa: BLE001
+        return ""

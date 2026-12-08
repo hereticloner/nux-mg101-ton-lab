@@ -481,8 +481,10 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     x = _run_board(seg2, x)
 
     # Amfi (NAM, Node WASM)
+    cab_baked = False
     if params["amp"]["on"]:
         model_path = nam_models.resolve_capture(params["amp"].get("model") or "")
+        cab_baked = "cab" in nam_models.capture_gear_type(model_path)
         x = _run_nam(x, model_path, workdir)
 
     # Pedalboard seg3: amfi seviyesi + kabin + EQ'lar + pedalboard modlari
@@ -490,7 +492,7 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     if params["amp"]["on"]:
         seg3.append(_plugin(pb, "Gain", gain_db=float(params["amp"]["levelDb"])))
     cab = params["cab"]
-    if cab.get("on"):
+    if cab.get("on") and not cab_baked:
         ir_path = _resolve_ir(cab.get("model") or "", workdir)
         comp_db = _ir_gain_comp_db(ir_path)
         seg3.append(_plugin(pb, "HighpassFilter", cutoff_frequency_hz=float(cab["lowCutHz"])))
@@ -557,4 +559,5 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
         "duration_sec": round(len(y) / SR, 3),
         "peak_db": round(20 * math.log10(max(peak, 1e-12)), 1),
         "rms_db": round(20 * math.log10(max(rms, 1e-12)), 1),
+        "cab_baked": cab_baked,
     }

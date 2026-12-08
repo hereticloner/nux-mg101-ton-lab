@@ -212,8 +212,8 @@ test("createChain kabin kazancı: normalize kapalı, bant içi gain ve cut filtr
     assert.equal(chain.nodes.cabHigh.frequency.value, 10000);
     assert.ok(Math.abs(chain.nodes.cabIrGain.gain.value - 1) < 0.1, "birim impulse ~0 dB");
     assert.ok(Math.abs(chain.nodes.cabLevel.gain.value - dbToGain(6)) < 1e-9);
-    // very quiet DI (-33 dB RMS) hits the +12 dB calibration ceiling
-    assert.ok(Math.abs(chain.nodes.inputTrim.gain.value - dbToGain(12)) < 1e-9);
+    // DI dogal seviyesinde girer: trim unity (seviye normalizasyonu yok)
+    assert.ok(Math.abs(chain.nodes.inputTrim.gain.value - 1) < 1e-9);
     chain.dispose();
   } finally {
     globalThis.fetch = originalFetch;
