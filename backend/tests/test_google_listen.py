@@ -76,6 +76,23 @@ def test_missing_key_fails_loud(tmp_path, monkeypatch):
         google_listen.analyze(_wav(tmp_path), {})
 
 
+def test_429_retried_once(tmp_path, monkeypatch):
+    calls = {"n": 0}
+
+    def flaky_post(url, json=None, headers=None, timeout=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return FakeResp(429, {"error": {"message": "quota"}})
+        return FakeResp(200, _ok_payload())
+
+    monkeypatch.setattr(google_listen.httpx, "post", flaky_post)
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+    monkeypatch.setattr(google_listen, "_sleep", lambda s: None)
+    out = google_listen.analyze(_wav(tmp_path), {})
+    assert calls["n"] == 2
+    assert out["playing"] == "crunch"
+
+
 def test_503_retried_once(tmp_path, monkeypatch):
     calls = {"n": 0}
 

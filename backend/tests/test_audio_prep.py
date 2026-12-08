@@ -55,6 +55,31 @@ def test_tempo_click_track(tmp_path):
     assert feats["tempo_bpm"] == pytest.approx(120, rel=0.08)
 
 
+def test_download_title_call_skips_download_and_download_has_no_print(tmp_path, monkeypatch):
+    calls = []
+
+    class R:
+        def __init__(self, rc=0, out="", err=""):
+            self.returncode = rc
+            self.stdout = out.encode()
+            self.stderr = err.encode()
+
+    def fake_run(cmd):
+        calls.append(list(cmd))
+        if "--skip-download" in cmd:
+            return R(out="Bir Sarkı\n")
+        # indirme cagrisi: dosyayi olustur
+        (tmp_path / "source.wav").write_bytes(b"RIFFfake")
+        return R()
+
+    monkeypatch.setattr(audio_prep, "_run", fake_run)
+    path, title = audio_prep._download("https://youtube.com/watch?v=x", tmp_path)
+    assert title == "Bir Sarkı"
+    assert path.name == "source.wav"
+    download_calls = [c for c in calls if "--skip-download" not in c]
+    assert download_calls and "--print" not in download_calls[0]
+
+
 def test_long_file_splits_into_two_segments(tmp_path):
     src = tmp_path / "long.wav"
     _write_wav16(src, _sine(220, 75))

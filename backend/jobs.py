@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import uuid
 from datetime import datetime, timezone
@@ -34,7 +35,10 @@ def _path(job_id: str) -> Path:
 
 def _save(rec: dict) -> None:
     rec["updated_at"] = _now()
-    _path(rec["id"]).write_text(json.dumps(rec), encoding="utf-8")
+    target = _path(rec["id"])
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(json.dumps(rec), encoding="utf-8")
+    os.replace(tmp, target)
 
 
 def create(kind: str, payload: dict) -> str:

@@ -33,20 +33,26 @@ def _run(cmd: list[str]) -> subprocess.CompletedProcess:
 
 
 def _download(url: str, workdir: Path):
+    # Baslik ayri --skip-download cagrisina alinir: --print, indirmeyi atlatir.
+    title = None
+    t = _run([sys.executable, "-m", "yt_dlp", "--skip-download", "--print", "title",
+              "--no-playlist", url])
+    if t.returncode == 0:
+        lines = [ln.strip() for ln in t.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
+        title = lines[-1] if lines else None
     out_tpl = str(workdir / "source.%(ext)s")
     cmd = [sys.executable, "-m", "yt_dlp", "-x", "--audio-format", "wav",
-           "-o", out_tpl, "--print", "title", "--no-playlist", url]
+           "-o", out_tpl, "--no-playlist", url]
     r = _run(cmd)
     if r.returncode != 0:
         tail = r.stderr.decode("utf-8", "replace")[-400:]
         raise AudioPrepError(f"ses indirilemedi: {tail}")
-    lines = [ln.strip() for ln in r.stdout.decode("utf-8", "replace").splitlines() if ln.strip()]
-    title = lines[-1] if lines else None
     wav = workdir / "source.wav"
     if not wav.exists():
         found = sorted(workdir.glob("source.*"))
         if not found:
-            raise AudioPrepError("indirilen ses dosyasi bulunamadi")
+            tail = r.stderr.decode("utf-8", "replace")[-300:]
+            raise AudioPrepError(f"indirilen ses dosyasi bulunamadi: {tail}")
         wav = found[0]
     return wav, title
 

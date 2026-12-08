@@ -90,7 +90,7 @@ def analyze(wav_path, context: dict | None = None) -> dict:
                 raise GoogleListenError(f"Google API'ye ulasilamadi: {exc}") from exc
             _sleep(20 * attempt)
             continue
-        if resp.status_code == 503 and attempt < 3:
+        if resp.status_code in (429, 503) and attempt < 3:
             _sleep(20 * attempt)
             continue
         break
