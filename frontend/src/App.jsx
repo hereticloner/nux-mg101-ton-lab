@@ -164,6 +164,11 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [youtubeInfo, setYoutubeInfo] = useState(null);
+  const [analyzeFile, setAnalyzeFile] = useState(null);
+  const [analyzeBusy, setAnalyzeBusy] = useState(false);
+  const [analyzeStage, setAnalyzeStage] = useState("");
+  const [analyzeSummary, setAnalyzeSummary] = useState(null);
+  const [analyzeWarning, setAnalyzeWarning] = useState("");
   const [tone, setTone] = useState(() => clone(FALLBACK_TONE));
   const [loading, setLoading] = useState(true);
   const [genLoading, setGenLoading] = useState(false);
@@ -294,6 +299,62 @@ export default function App() {
       toast(`Üretim başarısız: ${e.message}`, "error");
     } finally {
       setGenLoading(false);
+    }
+  }
+
+  async function handleAnalyze() {
+    if (!analyzeFile && !youtubeUrl.trim()) {
+      toast("Önce YouTube linki yapıştır ya da ses dosyası seç.", "warn");
+      return;
+    }
+    setAnalyzeBusy(true);
+    setAnalyzeWarning("");
+    setAnalyzeSummary(null);
+    const stages = {
+      prepare: "Ses hazırlanıyor",
+      features: "Ton ölçülüyor",
+      listen: "Şarkı dinleniyor (Gemini)",
+      generate: "Ton üretiliyor",
+    };
+    try {
+      const form = new FormData();
+      if (analyzeFile) form.append("file", analyzeFile);
+      if (youtubeUrl.trim()) form.append("youtube_url", youtubeUrl.trim());
+      form.append("prompt", prompt.trim());
+      if (settings?.llm_model) form.append("model", settings.llm_model);
+      const res = await fetch("/api/analyze", { method: "POST", body: form });
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        throw new Error(d?.detail || `HTTP ${res.status}`);
+      }
+      const { job_id: jobId } = await res.json();
+      let job = null;
+      for (let i = 0; i < 240; i++) {
+        job = await get(`/api/jobs/${jobId}`);
+        if (job.status === "done" || job.status === "error") break;
+        setAnalyzeStage(stages[job.stage] || "Çalışıyor");
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      if (!job || job.status !== "done") throw new Error(job?.error || "Analiz zaman aşımı");
+      const result = job.result || {};
+      if (result.analysis) setAnalyzeSummary(result.analysis);
+      if (result.warning) {
+        setAnalyzeWarning(result.warning);
+        toast(result.warning, "warn");
+      }
+      if (result.tone) {
+        setTone(normalizeTone(result.tone, catalog));
+        setPreviewOpen(true);
+        setGenerationId((n) => n + 1);
+        toast("Şarkı dinlendi, ton üretildi", "success");
+      } else {
+        toast("Analiz bitti ama ton üretilemedi", "warn");
+      }
+    } catch (e) {
+      toast(`Analiz başarısız: ${e.message}`, "error");
+    } finally {
+      setAnalyzeBusy(false);
+      setAnalyzeStage("");
     }
   }
 
@@ -542,7 +603,37 @@ export default function App() {
                       Temizle
                     </button>
                   )}
+                  <label className="chip">
+                    {analyzeFile ? analyzeFile.name : "Ses dosyası seç"}
+                    <input
+                      type="file"
+                      accept="audio/*"
+                      hidden
+                      onChange={(e) => setAnalyzeFile(e.target.files?.[0] || null)}
+                      aria-label="Ses dosyası"
+                    />
+                  </label>
+                  <button
+                    className="chip"
+                    type="button"
+                    onClick={handleAnalyze}
+                    disabled={analyzeBusy || (!analyzeFile && !youtubeUrl.trim())}
+                  >
+                    {analyzeBusy ? "Dinleniyor…" : "Şarkıyı dinle ve ton çıkar"}
+                  </button>
                 </div>
+                {analyzeBusy && <div className="youtube-detected muted small">{analyzeStage || "Çalışıyor"}…</div>}
+                {analyzeWarning && <div className="preview-warn">{analyzeWarning}</div>}
+                {analyzeSummary && (
+                  <div className="youtube-detected">
+                    <span className="muted small mono">Dinleme özeti:</span>{" "}
+                    <strong>{analyzeSummary.playing}</strong>
+                    <span className="muted small">
+                      {" "}· gain: {analyzeSummary.gain_character} · {analyzeSummary.effects?.delay ? "delay var" : "delay yok"} · reverb: {analyzeSummary.effects?.reverb} · güven %{Math.round((analyzeSummary.confidence || 0) * 100)}
+                    </span>
+                    {analyzeSummary.summary && <div className="muted small">{analyzeSummary.summary}</div>}
+                  </div>
+                )}
                 {youtubeInfo && (
                   <div className="youtube-detected">
                     <span className="muted small mono">YouTube:</span>{" "}

@@ -117,3 +117,13 @@ async def generate(prompt: str, base_tone=None, model: str | None = None, youtub
 generate_tone = generate
 call_llm = generate
 complete = generate
+
+
+async def analyze_and_generate(prompt, analyses, dsp=None, youtube=None, base_tone=None, model=None):
+    """Dinleme analizi + DSP bağlamıyla spec üretir; (tone, analysis) döner."""
+    analysis = analyses[0] if analyses else {}
+    extra = "\n\nDinleme analizi (JSON):\n" + json.dumps(
+        {"analysis": analysis, "dsp": dsp or {}}, ensure_ascii=False, default=str
+    )
+    tone = await generate((prompt or "") + extra, base_tone=base_tone, model=model, youtube=youtube)
+    return tone, analysis

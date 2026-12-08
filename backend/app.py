@@ -8,13 +8,18 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 import httpx
 
+import asyncio
+
+import audio_prep
 import db
+import google_listen
+import jobs as jobs_mod
 import llm
 import recipes
 import renderer
@@ -146,6 +151,98 @@ async def generate(request: Request):
             "youtube": youtube_info,
             "youtube_error": youtube_error,
         }
+
+
+# ---------- analyze (job) ----------
+
+def _analyze_runner(job_id, payload, patch):
+    patch(stage="prepare")
+    workdir = jobs_mod.job_dir(job_id)
+    source = payload.get("source_path") or payload.get("youtube_url") or ""
+    prepared = audio_prep.prepare(source, workdir)
+    patch(stage="features")
+    feats = [audio_prep.dsp_features(s) for s in prepared.segments]
+    result = {
+        "title": prepared.source_title,
+        "segments": [s.name for s in prepared.segments],
+        "features": feats,
+    }
+
+    patch(stage="listen")
+    analyses = []
+    warning = None
+    for seg in prepared.segments:
+        try:
+            analyses.append(google_listen.analyze(seg, {"title": prepared.source_title}))
+        except google_listen.GoogleListenError as exc:
+            warning = f"dinleme basarisiz: {exc}"
+    analysis = None
+    if analyses:
+        analysis = dict(max(analyses, key=lambda a: a.get("confidence", 0) or 0))
+        analysis["segment_count"] = len(analyses)
+    result["analysis"] = analysis
+
+    patch(stage="generate")
+    youtube = {"title": prepared.source_title or "", "author": ""} if prepared.source_title else None
+    tone, _ = asyncio.run(llm.analyze_and_generate(
+        str(payload.get("prompt") or ""),
+        [analysis] if analysis else [],
+        feats,
+        youtube,
+        payload.get("base_tone"),
+        payload.get("model"),
+    ))
+    result["tone"] = tone
+    if warning:
+        result["warning"] = warning
+    return result
+
+
+@app.post("/api/analyze")
+async def analyze(request: Request, background_tasks: BackgroundTasks):
+    content_type = request.headers.get("content-type", "")
+    job_id = jobs_mod.create("analyze", {})
+    payload: dict = {}
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        youtube_url = str(form.get("youtube_url") or "").strip()
+        payload["prompt"] = str(form.get("prompt") or "")
+        payload["model"] = str(form.get("model") or "") or None
+        upload = form.get("file")
+        if upload is not None and hasattr(upload, "read"):
+            data = await upload.read()
+            if data:
+                target = jobs_mod.job_dir(job_id) / "input.bin"
+                target.write_bytes(data)
+                payload["source_path"] = str(target)
+                payload["filename"] = getattr(upload, "filename", "") or ""
+        if youtube_url and "source_path" not in payload:
+            payload["youtube_url"] = youtube_url
+    else:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        youtube_url = str((body or {}).get("youtube_url") or "").strip()
+        if youtube_url:
+            payload["youtube_url"] = youtube_url
+        payload["prompt"] = str((body or {}).get("prompt") or "")
+        payload["model"] = (body or {}).get("model") or None
+        if isinstance((body or {}).get("base_tone"), dict):
+            payload["base_tone"] = body["base_tone"]
+    if "source_path" not in payload and "youtube_url" not in payload:
+        raise HTTPException(status_code=400, detail="Bir YouTube linki veya ses dosyasi gerekli.")
+    jobs_mod.patch(job_id, payload=payload)
+    background_tasks.add_task(jobs_mod.run, job_id, _analyze_runner)
+    return JSONResponse({"job_id": job_id}, status_code=202)
+
+
+@app.get("/api/jobs/{job_id}")
+async def get_job(job_id: str):
+    rec = jobs_mod.get(job_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail="Is bulunamadi.")
+    return {k: v for k, v in rec.items() if k != "payload"}
 
 
 # ---------- render ----------
