@@ -1,0 +1,6 @@
+# Tone3000 capture indirme listesi: her satir "<dogru dosya URL> <hedef-dosya>"
+# Dosyalar Tone3000 lisansi geregi repoya girmez; sunucuda /data/nam-models'e cekilir.
+# Sayfa baglantilari dogrudan calismaz; tarayicidan indirdigin dosyanin
+# dogrudan baglantisini buraya yaz (orn. CDN baglantisi), hedef adi CAPTURE_MAP ile ayni olsun.
+# jcm800-t3.nam ornek satir (baglantiyi gercek URL ile degistir):
+# https://example.com/jcm800.nam jcm800-t3.nam

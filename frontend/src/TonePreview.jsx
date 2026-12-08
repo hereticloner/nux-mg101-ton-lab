@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createChain } from "./audioChain.js";
+import { get, post } from "./api.js";
 import { PREVIEW_INPUTS, selectDi } from "./selectDi.js";
 import { previewSelection } from "./previewMap.js";
 import { buildPreviewParams, chainStructureKey } from "./previewParams.js";
@@ -36,11 +37,17 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
   const [error, setError] = useState(null);
   const [selectedDi, setSelectedDi] = useState(null);
   const [volume, setVolume] = useState(1);
+  const [renderBusy, setRenderBusy] = useState(false);
+  const [renderStage, setRenderStage] = useState("");
+  const [renderJobId, setRenderJobId] = useState(null);
+  const [renderMetrics, setRenderMetrics] = useState(null);
+  const [renderError, setRenderError] = useState("");
 
   const ctxRef = useRef(null);
   const chainRef = useRef(null);
   const analysersRef = useRef(null);
   const tokenRef = useRef(0);
+  const renderTokenRef = useRef(0);
   const inBarRef = useRef(null);
   const outBarRef = useRef(null);
   const inDataRef = useRef(null);
@@ -108,6 +115,7 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
   useEffect(
     () => () => {
       tokenRef.current += 1;
+      renderTokenRef.current += 1;
       chainRef.current?.dispose();
       chainRef.current = null;
       if (ctxRef.current) ctxRef.current.close();
@@ -143,6 +151,36 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
       if (token !== tokenRef.current) return;
       setError(e?.message || "Önizleme başlatılamadı.");
       setStatus("error");
+    }
+  }
+
+  async function handleRenderServer() {
+    const myRun = ++renderTokenRef.current;
+    setRenderBusy(true);
+    setRenderError("");
+    setRenderStage("Kuyrukta");
+    setRenderJobId(null);
+    setRenderMetrics(null);
+    const stageLabels = { queue: "Kuyrukta", prepare: "DI hazırlanıyor", render: "Sunucu render ediyor" };
+    try {
+      const res = await post("/api/render-audio", { tone, di_key: diKey });
+      const jobId = res.job_id;
+      let job = null;
+      for (let i = 0; i < 240; i++) {
+        if (myRun !== renderTokenRef.current) return;
+        job = await get(`/api/jobs/${jobId}`);
+        if (job.status === "done" || job.status === "error") break;
+        setRenderStage(stageLabels[job.stage] || "Render ediliyor");
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      if (myRun !== renderTokenRef.current) return;
+      if (!job || job.status !== "done") throw new Error(job?.error || "Render zaman aşımı");
+      setRenderJobId(jobId);
+      setRenderMetrics(job.result?.metrics || null);
+    } catch (e) {
+      if (myRun === renderTokenRef.current) setRenderError(e.message);
+    } finally {
+      if (myRun === renderTokenRef.current) setRenderBusy(false);
     }
   }
 
@@ -207,6 +245,33 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
           />
         </label>
       </div>
+      <div className="preview-controls">
+        <button
+          type="button"
+          className="btn small secondary"
+          onClick={handleRenderServer}
+          disabled={renderBusy || status === "loading"}
+        >
+          {renderBusy ? "Sunucu render ediyor…" : "Sunucuda render et ve dinle"}
+        </button>
+        {renderBusy && (
+          <span className="muted small" role="status" aria-live="polite">
+            <span className="spinner" /> {renderStage}…
+          </span>
+        )}
+      </div>
+      {renderError && <div className="preview-warn">{renderError}</div>}
+      {renderJobId && renderMetrics && (
+        <div className="render-result">
+          <audio controls src={`/api/renders/${renderJobId}/audio`} />
+          <span className="muted small mono">
+            RMS {renderMetrics.rms_db} dB · Pik {renderMetrics.peak_db} dB
+          </span>
+          <a className="chip" href={`/api/renders/${renderJobId}/audio`} download="mg101-render.wav">
+            WAV indir
+          </a>
+        </div>
+      )}
       {error && <div className="preview-warn">{error}</div>}
 
       <div className="preview-di">

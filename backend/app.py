@@ -15,11 +15,16 @@ from fastapi.staticfiles import StaticFiles
 import httpx
 
 import asyncio
+import hashlib
+import shutil
+import threading
 
 import audio_prep
 import db
 import google_listen
 import jobs as jobs_mod
+import nam_models
+import render_engine
 import llm
 import recipes
 import renderer
@@ -311,6 +316,99 @@ async def get_job_audio(job_id: str):
         if cand and Path(cand).exists():
             return FileResponse(cand)
     raise HTTPException(status_code=404, detail="ses dosyasi yok")
+
+
+# ---------- sunucu render (hibrit motor) ----------
+
+_render_lock = threading.Lock()
+_DI_FILES = {"clean": "clean.di", "crunch": "crunch.di", "metal": "thrash.di", "lead": "lead.di"}
+
+
+def _resolve_di(payload: dict, workdir: Path) -> Path:
+    if payload.get("source_job_id"):
+        src_job = jobs_mod.get(str(payload["source_job_id"]))
+        src = ((src_job or {}).get("payload") or {}).get("source_path")
+        if not src or not Path(src).exists():
+            cand = jobs_mod.job_dir(str(payload["source_job_id"])) / "input.bin"
+            if not cand.exists():
+                raise ValueError("kaynak is bulunamadi")
+            src = str(cand)
+        prepared = audio_prep.prepare_section(
+            src, float(payload.get("start_sec") or 0), float(payload.get("duration_sec") or 30), workdir)
+        return prepared.segments[0]
+    di_key = str(payload.get("di_key") or "crunch")
+    fname = _DI_FILES.get(di_key, "crunch.di")
+    p = nam_models.demo_models_dir().parent / "inputs" / fname
+    if not p.exists():
+        raise ValueError(f"DI bulunamadi: {di_key}")
+    return p
+
+
+def _render_runner(job_id, payload, patch):
+    patch(stage="queue")
+    with _render_lock:
+        patch(stage="prepare")
+        workdir = jobs_mod.job_dir(job_id)
+        di_path = _resolve_di(payload, workdir)
+        cache_key = hashlib.sha256(json.dumps({
+            "tone": payload.get("tone"),
+            "di": payload.get("di_key") or [payload.get("source_job_id"),
+                                             payload.get("start_sec"), payload.get("duration_sec")],
+        }, sort_keys=True, default=str).encode()).hexdigest()
+        cache_dir = db.data_dir() / "renders"
+        cache_file = cache_dir / f"{cache_key}.wav"
+        out = workdir / "render.wav"
+        if cache_file.exists():
+            shutil.copyfile(cache_file, out)
+            metrics = {}
+            meta = cache_file.with_suffix(".json")
+            if meta.exists():
+                metrics = json.loads(meta.read_text(encoding="utf-8"))
+            return {"audio": "render.wav", "cached": True, "metrics": metrics}
+        patch(stage="render")
+        metrics = render_engine.render_wav(payload["tone"], str(di_path), str(out), workdir)
+        try:
+            cache_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(out, cache_file)
+            cache_file.with_suffix(".json").write_text(json.dumps(metrics), encoding="utf-8")
+        except Exception:  # noqa: BLE001 - cache best-effort
+            pass
+        return {"audio": "render.wav", "cached": False, "metrics": metrics}
+
+
+@app.post("/api/render-audio")
+async def render_audio(request: Request, background_tasks: BackgroundTasks):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    tone = (body or {}).get("tone")
+    if not isinstance(tone, dict):
+        raise HTTPException(status_code=400, detail="ton gecersiz")
+    try:
+        renderer.validate_tone(tone)
+    except renderer.ToneError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    payload = {
+        "tone": tone,
+        "di_key": (body or {}).get("di_key") or None,
+        "source_job_id": (body or {}).get("source_job_id") or None,
+        "start_sec": (body or {}).get("start_sec"),
+        "duration_sec": (body or {}).get("duration_sec"),
+    }
+    job_id = jobs_mod.create("render", payload)
+    background_tasks.add_task(jobs_mod.run, job_id, _render_runner)
+    return JSONResponse({"job_id": job_id}, status_code=202)
+
+
+@app.get("/api/renders/{job_id}/audio")
+async def get_render_audio(job_id: str):
+    if jobs_mod.get(job_id) is None:
+        raise HTTPException(status_code=404, detail="Is bulunamadi.")
+    f = jobs_mod.job_dir(job_id) / "render.wav"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="render hazir degil")
+    return FileResponse(f, media_type="audio/wav")
 
 
 # ---------- render ----------

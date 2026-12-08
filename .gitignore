@@ -9,4 +9,6 @@ backend/static/
 data/
 .env
 *.mg101patch
+# Sunucuya cekilen lisansli capture'lar repoya girmez (izlenen demo dosyalari etkilenmez)
+*.nam
 deploy/sync-vault-to-github.sh
