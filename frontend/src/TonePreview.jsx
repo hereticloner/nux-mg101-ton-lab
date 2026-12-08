@@ -1,0 +1,264 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { createChain } from "./audioChain.js";
+import { PREVIEW_INPUTS, selectDi } from "./selectDi.js";
+import { previewSelection } from "./previewMap.js";
+import { buildPreviewParams, chainStructureKey } from "./previewParams.js";
+
+// AudioWorklet (the NAM engine) needs a secure context; plain LAN HTTP is not one.
+const HTTPS_URL = "https://<tailnet-host>:8443/";
+
+function levelPercent(analyser, dataRef) {
+  if (!analyser || typeof analyser.getByteTimeDomainData !== "function") return 0;
+  if (!dataRef.current || dataRef.current.length !== analyser.fftSize) {
+    dataRef.current = new Uint8Array(analyser.fftSize);
+  }
+  const data = dataRef.current;
+  analyser.getByteTimeDomainData(data);
+  let peak = 0;
+  for (let i = 0; i < data.length; i++) {
+    const v = Math.abs(data[i] - 128) / 128;
+    if (v > peak) peak = v;
+  }
+  return Math.round(Math.min(1, peak) * 100);
+}
+
+function Meter({ label, kind, barRef }) {
+  return (
+    <div className="meter-row">
+      <span className="meter-label">{label}</span>
+      <div className="meter-track"><div className={`meter-fill ${kind}`} ref={barRef} /></div>
+    </div>
+  );
+}
+
+export default function TonePreview({ tone, catalog, promptHint, selectionKey, onClose }) {
+  const [status, setStatus] = useState("idle");
+  const [error, setError] = useState(null);
+  const [selectedDi, setSelectedDi] = useState(null);
+  const [volume, setVolume] = useState(1);
+
+  const ctxRef = useRef(null);
+  const chainRef = useRef(null);
+  const analysersRef = useRef(null);
+  const tokenRef = useRef(0);
+  const inBarRef = useRef(null);
+  const outBarRef = useRef(null);
+  const inDataRef = useRef(null);
+  const outDataRef = useRef(null);
+
+  const secure = typeof window !== "undefined" && window.isSecureContext;
+  const ampName = tone?.blocks?.amp?.model || "AMP";
+  const cabName = tone?.blocks?.cab?.model || "CAB";
+  const sel = useMemo(
+    () => previewSelection(tone),
+    [tone?.blocks?.amp?.model, tone?.blocks?.cab?.model],
+  );
+  const autoDi = useMemo(
+    () => selectDi(tone, { promptHint, catalog }),
+    [tone, promptHint, catalog],
+  );
+  const params = useMemo(() => buildPreviewParams(tone, catalog), [tone, catalog]);
+  const liveParams = useMemo(
+    () => ({ ...params, master: (params.master ?? 0.8) * volume }),
+    [params, volume],
+  );
+  const diKey = selectedDi || autoDi.key || "clean";
+  const di = PREVIEW_INPUTS.find((i) => i.key === diKey) || PREVIEW_INPUTS[0];
+  const autoInput = PREVIEW_INPUTS.find((i) => i.key === autoDi.key);
+  const rebuildKey = `${chainStructureKey(tone)}|${diKey}`;
+
+  // Yeni üretim / kütüphane seçimi: otomatik DI seçimine geri dön.
+  useEffect(() => {
+    setSelectedDi(null);
+    setError(null);
+  }, [selectionKey]);
+
+  // Yapısal değişim: eski zinciri kapat; Task 4 davranışı.
+  useEffect(() => {
+    tokenRef.current += 1;
+    chainRef.current?.dispose();
+    chainRef.current = null;
+    analysersRef.current = null;
+    setStatus("idle");
+  }, [rebuildKey]);
+
+  useEffect(() => {
+    chainRef.current?.update(liveParams);
+  }, [liveParams]);
+
+  useEffect(() => {
+    if (status !== "playing") {
+      if (inBarRef.current) inBarRef.current.style.width = "0%";
+      if (outBarRef.current) outBarRef.current.style.width = "0%";
+      return undefined;
+    }
+    let raf = 0;
+    const tick = () => {
+      const { input, output } = analysersRef.current || {};
+      const inLevel = levelPercent(input, inDataRef);
+      const outLevel = levelPercent(output, outDataRef);
+      if (inBarRef.current) inBarRef.current.style.width = `${inLevel}%`;
+      if (outBarRef.current) outBarRef.current.style.width = `${outLevel}%`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [status]);
+
+  useEffect(
+    () => () => {
+      tokenRef.current += 1;
+      chainRef.current?.dispose();
+      chainRef.current = null;
+      if (ctxRef.current) ctxRef.current.close();
+      ctxRef.current = null;
+    },
+    [],
+  );
+
+  async function start() {
+    setError(null);
+    setStatus("loading");
+    const token = ++tokenRef.current;
+    try {
+      if (!ctxRef.current) ctxRef.current = new AudioContext();
+      await ctxRef.current.resume();
+      chainRef.current?.dispose();
+      chainRef.current = null;
+      const chain = await createChain(ctxRef.current, {
+        modelUrl: sel.amp.url,
+        irUrl: sel.ir.url,
+        inputUrl: di.url,
+        params: liveParams,
+      });
+      if (token !== tokenRef.current) {
+        chain.dispose();
+        return;
+      }
+      chainRef.current = chain;
+      analysersRef.current = { input: chain.inputAnalyser, output: chain.outputAnalyser };
+      chain.play();
+      setStatus("playing");
+    } catch (e) {
+      if (token !== tokenRef.current) return;
+      setError(e?.message || "Önizleme başlatılamadı.");
+      setStatus("error");
+    }
+  }
+
+  function togglePlay() {
+    if (status === "playing") {
+      chainRef.current?.pause();
+      setStatus("idle");
+      return;
+    }
+    if (status === "idle" && chainRef.current) {
+      chainRef.current.update(liveParams);
+      chainRef.current.play();
+      setStatus("playing");
+      return;
+    }
+    start();
+  }
+
+  const head = (
+    <div className="preview-head">
+      <div>
+        <p className="eyebrow">YAKLAŞIK ÖNİZLEME</p>
+        <h3>Yaklaşık ses zinciri</h3>
+      </div>
+      <button type="button" className="btn ghost small" onClick={onClose}>Kapat</button>
+    </div>
+  );
+
+  if (!secure) {
+    return (
+      <section className="tone-preview">
+        {head}
+        <p className="preview-warn">
+          Tarayıcı ses motoru (AudioWorklet) yalnızca HTTPS'te çalışır. Tailnet adresiyle aç:{" "}
+          <a href={HTTPS_URL} target="_blank" rel="noreferrer">{HTTPS_URL}</a>
+        </p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="tone-preview">
+      {head}
+      <p className="muted small preview-note">
+        {ampName} yaklaşık <strong>{sel.amp.name}</strong>, {cabName} yaklaşık{" "}
+        <strong>{sel.ir.name}</strong>. Bu zincir MG-101'in motoru değil; efektler yaklaşık.
+      </p>
+
+      <div className="preview-controls preview-files">
+        <button type="button" className="btn small primary" onClick={togglePlay} disabled={status === "loading"}>
+          {status === "loading" ? "Yükleniyor…" : status === "playing" ? "Duraklat" : status === "error" ? "Yeniden Dene" : "Başlat"}
+        </button>
+        <label className="preview-vol">
+          <span>Ana ses %{Math.round(volume * 100)}</span>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value={Math.round(volume * 100)}
+            onChange={(e) => setVolume(Number(e.target.value) / 100)}
+            aria-label="Ana ses seviyesi"
+          />
+        </label>
+      </div>
+      {error && <div className="preview-warn">{error}</div>}
+
+      <div className="preview-di">
+        <div className="preview-di-head">
+          <span className="muted small">Gitar örneği</span>
+          <span className="muted small">
+            Seçili: <strong>{di.name}</strong> ·{" "}
+            {selectedDi ? "manuel seçim" : `otomatik (${autoDi.reason || "prompt / gain"})`}
+          </span>
+        </div>
+        <div className="preview-di-chips">
+          <button
+            type="button"
+            className={`chip di-chip ${selectedDi ? "" : "active"}`}
+            onClick={() => setSelectedDi(null)}
+            aria-pressed={!selectedDi}
+          >
+            Otomatik · {autoInput?.name || autoDi.key || "clean"}
+          </button>
+          {PREVIEW_INPUTS.map((input) => (
+            <button
+              key={input.key}
+              type="button"
+              className={`chip di-chip ${selectedDi === input.key ? "active" : ""}`}
+              onClick={() => setSelectedDi(input.key)}
+              aria-pressed={selectedDi === input.key}
+            >
+              {input.name}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="meters" aria-label="Sinyal seviyesi">
+        <Meter label="GİRİŞ" kind="in" barRef={inBarRef} />
+        <Meter label="ÇIKIŞ" kind="out" barRef={outBarRef} />
+      </div>
+
+      {params.amp.on === false && (
+        <p className="muted small preview-note">Amfi kapalı: NAM modeli ve amfi EQ'su devrede değil.</p>
+      )}
+      {params.cab.on === false && (
+        <p className="muted small preview-note">Kabin kapalı: kabin IR'ı devrede değil.</p>
+      )}
+      {params.mod && params.mod.supported === false && (
+        <p className="muted small preview-note">Bu mod modeli önizlemede desteklenmiyor; sinyal doğrudan geçiyor.</p>
+      )}
+      <p className="muted small preview-note">
+        Çalan örnek: {di.name} · döngü açık. Knob değişiklikleri canlı uygulanır; blok aç/kapa
+        ve model değişimlerinde zincir yeniden kurulur. Reverb decay'si duyulmaz; süre seçilen
+        reverb tipinin IR'ına sabittir.
+      </p>
+    </section>
+  );
+}

@@ -1,0 +1,16 @@
+{
+  "name": "CLEAN JC120",
+  "bpm": 120,
+  "blocks": {
+    "gate": {"on": true, "model": "NR", "knobs": {"sens": 35, "decay": 30}},
+    "cmp": {"on": true, "model": "ROSE COMP", "knobs": {"sustain": 30, "level": 55}},
+    "efx": {"on": false},
+    "amp": {"on": true, "model": "JAZZ CLEAN", "knobs": {"gain": 30, "bright": 0, "level": 70, "bass": 50, "middle": 50, "treb": 55}},
+    "eq": {"on": false},
+    "mod": {"on": false},
+    "dly": {"on": false},
+    "rvb": {"on": true, "model": "ROOM", "knobs": {"decay": 25, "tone": 50, "level": 20}},
+    "cab": {"on": true, "model": "JAZZ 212", "knobs": {"level": 60, "low_cut": 45, "high_cut": 55}},
+    "sr": {"knobs": {"patch_min": 0, "patch_max": 100, "patch_level": 75, "patch_level_position": 1}}
+  }
+}

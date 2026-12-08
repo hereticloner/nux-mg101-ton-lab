@@ -1,0 +1,44 @@
+name: nux-tone
+services:
+  nux-tone:
+    image: nux-tone-app:latest
+    container_name: nux-tone
+    ports:
+      - "8102:8000"
+    env_file: ~/nux-tone-app/.env
+    volumes:
+      - /DATA/AppData/nux-tone:/data
+    restart: unless-stopped
+    mem_limit: 512m
+    labels:
+      icon: http://<tailnet-ip>:8102/icon.svg
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+x-casaos:
+  architectures:
+    - amd64
+  author: kullanici
+  category: AI
+  description:
+    en_US: "Personal NUX MG-101 tone designer. Describe a tone, edit it, download an .mg101patch, import it in QuickTone."
+    tr_TR: "Kişisel NUX MG-101 ton tasarımcısı. Tonu tarif et, düzenle, .mg101patch indir, QuickTone'da 7C'ye import et."
+  developer: kullanici
+  icon: http://<tailnet-ip>:8102/icon.svg
+  main: nux-tone
+  name:
+    en_US: MG-101 Tone Lab
+    tr_TR: MG-101 Ton Lab
+  port_map: "8102"
+  scheme: http
+  store_app_id: nux-tone
+  title:
+    en_US: MG-101 Tone Lab
+    tr_TR: MG-101 Ton Lab

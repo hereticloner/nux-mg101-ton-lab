@@ -1,0 +1,799 @@
+import React, { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import SignalRail from "./SignalRail.jsx";
+import BlockPanel from "./BlockPanel.jsx";
+import { del, get, post, put } from "./api.js";
+import { BoltIcon, LibraryIcon, SettingsIcon, HelpIcon } from "./Icons.jsx";
+
+const TonePreview = lazy(() => import("./TonePreview.jsx"));
+
+const UI_ORDER = ["gate", "cmp", "efx", "amp", "cab", "eq", "mod", "dly", "rvb", "sr"];
+const BLOCK_LABELS = {
+  sr: "P.L",
+  gate: "GATE",
+  cmp: "CMP",
+  efx: "EFX",
+  amp: "AMP",
+  cab: "CAB",
+  eq: "EQ",
+  mod: "MOD",
+  dly: "DLY",
+  rvb: "RVB",
+};
+
+const EXAMPLE_CHIPS = ["80'ler thrash ritim", "blues lead", "clean ambient", "modern metal"];
+const REFINE_CHIPS = ["Daha parlak", "Daha az gain", "Daha tok", "Daha geniş"];
+
+const FALLBACK_TONE = {
+  name: "YENI TON",
+  bpm: 120,
+  blocks: {
+    gate: { on: true, model: "NR", knobs: { sens: 50, decay: 30 } },
+    cmp: { on: false, model: "RED COMP", knobs: { output: 50, sensitivity: 50 } },
+    efx: { on: false, model: "T SCREAMER", knobs: { drive: 20, tone: 55, level: 70 } },
+    amp: { on: true, model: "JAZZ CLEAN", knobs: { gain: 40, bright: 0, level: 70, bass: 50, middle: 50, treb: 55 } },
+    eq: { on: false, model: "6-EQ", knobs: { parameter_0: 50, parameter_1: 50, parameter_2: 50, parameter_3: 50, parameter_4: 50, parameter_5: 50 } },
+    mod: { on: false, model: "CE-1", knobs: { inten: 50, depth: 40, rate: 40 } },
+    dly: { on: false, model: "ANALOG DELAY", knobs: { rate: 30, echo: 30, inten: 20 } },
+    rvb: { on: true, model: "ROOM", knobs: { decay: 25, tone: 50, level: 20 } },
+    cab: { on: true, model: "JAZZ 212", knobs: { level: 60, low_cut: 50, high_cut: 50 } },
+    sr: { knobs: { patch_min: 0, patch_max: 100, patch_level: 75, patch_level_position: 1 } },
+  },
+};
+
+function clone(obj) {
+  return JSON.parse(JSON.stringify(obj));
+}
+
+function defaultKnobs(model) {
+  const knobs = {};
+  for (const p of model?.params || []) {
+    if (p.values && p.values.length) {
+      knobs[p.name] = p.values[0].value;
+    } else {
+      const min = Number.isFinite(p.min) ? p.min : 0;
+      const max = Number.isFinite(p.max) ? p.max : 100;
+      knobs[p.name] = Math.round((min + max) / 2);
+    }
+  }
+  return knobs;
+}
+
+function buildBlankTone(catalog) {
+  if (!catalog?.blocks) return clone(FALLBACK_TONE);
+  const byId = Object.fromEntries(catalog.blocks.map((b) => [b.id, b]));
+  const blocks = {};
+  for (const id of UI_ORDER) {
+    const def = byId[id];
+    const model = def?.models?.[0];
+    const knobs = defaultKnobs(model);
+    if (id === "sr") {
+      blocks[id] = { knobs: { ...defaultKnobs(model), patch_level: 75, patch_min: 0, patch_max: 100, patch_level_position: 1 } };
+    } else {
+      const on = ["gate", "amp", "rvb", "cab"].includes(id);
+      blocks[id] = { on, model: model?.name || 1, knobs };
+    }
+  }
+  if (blocks.gate) blocks.gate.on = true;
+  if (blocks.amp) blocks.amp.on = true;
+  if (blocks.cab) blocks.cab.on = true;
+  if (blocks.rvb) blocks.rvb.on = true;
+  return { name: "YENI TON", bpm: 120, blocks };
+}
+
+function normalizeKnobs(model, knobs) {
+  const out = { ...(knobs || {}) };
+  for (const p of model?.params || []) {
+    const fallback = p.values?.[0]?.value ?? Math.round(((p.min ?? 0) + (p.max ?? 100)) / 2);
+    if (out[p.name] === undefined) {
+      out[p.name] = fallback;
+    } else if (p.values && typeof out[p.name] === "string") {
+      const needle = out[p.name].toLowerCase();
+      const opt = p.values.find(
+        (o) => String(o.label).toLowerCase() === needle || String(o.value) === out[p.name],
+      );
+      if (opt) out[p.name] = opt.value;
+    }
+  }
+  return out;
+}
+
+function normalizeTone(tone, catalog) {
+  const base = buildBlankTone(catalog);
+  if (!tone || typeof tone !== "object") return base;
+  const out = {
+    ...base,
+    name: String(tone.name || base.name).slice(0, 16).toUpperCase(),
+    bpm: Number(tone.bpm) || base.bpm,
+    blocks: { ...base.blocks },
+  };
+  const src = tone.blocks || {};
+  const byId = Object.fromEntries((catalog?.blocks || []).map((b) => [b.id, b]));
+  for (const id of UI_ORDER) {
+    const b = src[id] || src[id.toUpperCase()] || src[id.toLowerCase()] || null;
+    if (!b) continue;
+    const def = byId[id];
+    const next = { ...base.blocks[id] };
+    if (id !== "sr") next.on = b.on !== false;
+    if (b.model !== undefined) next.model = b.model;
+    const model =
+      def?.models?.find(
+        (m) => String(m.name) === String(next.model) || String(m.id) === String(next.model),
+      ) || def?.models?.[0];
+    if (b.knobs && typeof b.knobs === "object") {
+      next.knobs = normalizeKnobs(model, b.knobs);
+    } else if (b.model !== undefined) {
+      next.knobs = defaultKnobs(model);
+    }
+    out.blocks[id] = next;
+  }
+  return out;
+}
+
+function fmtDate(s) {
+  if (!s) return "";
+  try {
+    const d = new Date(s);
+    if (Number.isNaN(d.getTime())) return String(s).slice(0, 16);
+    return d.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" });
+  } catch {
+    return String(s);
+  }
+}
+
+function filenameFromDisposition(disposition, fallback) {
+  if (!disposition) return fallback;
+  const m = /filename\*?=(?:UTF-8''|"?)([^";]+)/i.exec(disposition);
+  if (m) {
+    try { return decodeURIComponent(m[1].replace(/"/g, "")); } catch { return m[1].replace(/"/g, ""); }
+  }
+  return fallback;
+}
+
+function clampInt(v, min, max, fallback) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+export default function App() {
+  const [view, setView] = useState("uret");
+  const [catalog, setCatalog] = useState(null);
+  const [settings, setSettings] = useState(null);
+  const [health, setHealth] = useState(null);
+  const [tones, setTones] = useState([]);
+  const [prompt, setPrompt] = useState("");
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [youtubeInfo, setYoutubeInfo] = useState(null);
+  const [tone, setTone] = useState(() => clone(FALLBACK_TONE));
+  const [loading, setLoading] = useState(true);
+  const [genLoading, setGenLoading] = useState(false);
+  const [rendering, setRendering] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [statusLine, setStatusLine] = useState("");
+  const [toasts, setToasts] = useState([]);
+  const [lastBytes, setLastBytes] = useState(null);
+  const [selectedToneId, setSelectedToneId] = useState(null);
+  const [busyToneId, setBusyToneId] = useState(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [selectedBlock, setSelectedBlock] = useState("amp");
+  const [lastPrompt, setLastPrompt] = useState("");
+  const [generationId, setGenerationId] = useState(0);
+  const fileRef = useRef(null);
+
+  const blockMap = useMemo(() => Object.fromEntries((catalog?.blocks || []).map((b) => [b.id, b])), [catalog]);
+
+  function toast(message, kind = "info") {
+    const id = Date.now() + Math.random();
+    setToasts((t) => [...t, { id, message, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 3200);
+  }
+
+  async function refreshTones() {
+    try {
+      const t = await get("/api/tones");
+      setTones(t.tones || t || []);
+    } catch (e) {
+      toast(`Kütüphane yenilenemedi: ${e.message}`, "error");
+    }
+  }
+
+  async function loadAll() {
+    setLoading(true);
+    try {
+      const [cat, set, h, t] = await Promise.all([
+        get("/api/catalog").catch((e) => ({ _err: e })),
+        get("/api/settings").catch((e) => ({ _err: e })),
+        get("/api/health").catch((e) => ({ _err: e })),
+        get("/api/tones").catch((e) => ({ _err: e })),
+      ]);
+      if (!cat._err) {
+        setCatalog(cat);
+        setTone((prev) => {
+          if (prev && prev.name === "YENI TON") return buildBlankTone(cat);
+          return normalizeTone(prev, cat);
+        });
+      } else {
+        toast(`Katalog yüklenemedi: ${cat._err.message}`, "error");
+      }
+      if (!set._err) setSettings(set);
+      if (!h._err) setHealth(h);
+      if (!t._err) setTones(t.tones || t || []);
+      if (t._err) toast(`Kütüphane yüklenemedi: ${t._err.message}`, "error");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { loadAll(); }, []);
+
+  useEffect(() => {
+    if (health) {
+      setStatusLine(health.llm ? `LLM hazır · ${health.model || settings?.llm_model || "model"}` : "Manuel mod");
+    }
+  }, [health, settings]);
+
+  function updateTone(patch) {
+    setTone((prev) => (typeof patch === "function" ? patch(prev) : { ...prev, ...patch }));
+  }
+
+  function updateBlock(id, patch) {
+    setTone((prev) => {
+      const blocks = { ...(prev.blocks || {}) };
+      const cur = { ...(blocks[id] || {}) };
+      const next = { ...cur, ...patch };
+      if (patch.model !== undefined && patch.model !== cur.model) {
+        const blockDef = blockMap[id];
+        const model = blockDef?.models?.find((m) => String(m.name) === String(patch.model) || String(m.id) === String(patch.model));
+        next.knobs = defaultKnobs(model);
+        if (id === "sr") {
+          next.knobs = { ...defaultKnobs(model), ...next.knobs };
+        }
+      }
+      blocks[id] = next;
+      return { ...prev, blocks };
+    });
+  }
+
+  function updateKnob(blockId, paramName, value) {
+    setTone((prev) => {
+      const blocks = { ...(prev.blocks || {}) };
+      const cur = { ...(blocks[blockId] || {}) };
+      const knobs = { ...(cur.knobs || {}), [paramName]: value };
+      blocks[blockId] = { ...cur, knobs };
+      return { ...prev, blocks };
+    });
+  }
+
+  async function handleGenerate(overridePrompt) {
+    const p = (overridePrompt ?? prompt).trim();
+    const yt = youtubeUrl.trim();
+    if (!p && !yt) { toast("Bir ton isteği veya YouTube linki yaz.", "warn"); return; }
+    setGenLoading(true);
+    try {
+      const body = {
+        prompt: p,
+        base_tone: tone,
+        model: settings?.llm_model || undefined,
+        youtube_url: yt || undefined,
+      };
+      const res = await post("/api/generate", body);
+      const nextTone = normalizeTone(res.tone, catalog);
+      setTone(nextTone);
+      setYoutubeInfo(res.youtube || null);
+      setLastPrompt(p || String(res.youtube?.title || ""));
+      setGenerationId((n) => n + 1);
+      setPreviewOpen(true);
+      if (overridePrompt) setPrompt(overridePrompt);
+      const src = res.source === "recipe" ? "Hazır tarif kullanıldı" : "Tone üretildi";
+      setStatusLine(res.source === "recipe" ? "Hazır tarif kullanıldı" : (health?.llm ? `LLM hazır · ${res.model || settings?.llm_model || ""}` : "Manuel mod"));
+      if (res.youtube) toast(`YouTube: ${res.youtube.title}`, "info");
+      if (res.youtube_error) toast(res.youtube_error, "warn");
+      if (res.warning) toast(res.warning, "warn");
+      else if (!res.youtube_error) toast(src, "success");
+    } catch (e) {
+      toast(`Üretim başarısız: ${e.message}`, "error");
+    } finally {
+      setGenLoading(false);
+    }
+  }
+
+  async function handleRender() {
+    setRendering(true);
+    try {
+      const res = await fetch("/api/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tone }),
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || d.message || msg; } catch {}
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const name = filenameFromDisposition(res.headers.get("Content-Disposition"), `${(tone.name || "tone").replace(/[^A-Za-z0-9_-]+/g, "_")}.mg101patch`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setLastBytes(blob.size);
+      toast(`İndirildi · ${blob.size} byte`, "success");
+    } catch (e) {
+      toast(`İndirme başarısız: ${e.message}`, "error");
+    } finally {
+      setRendering(false);
+    }
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      const res = await post("/api/tones", { tone });
+      toast("Kaydedildi", "success");
+      await refreshTones();
+      if (res?.id) setSelectedToneId(res.id);
+    } catch (e) {
+      toast(`Kaydetme başarısız: ${e.message}`, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function handleReset() {
+    setTone(buildBlankTone(catalog));
+    setLastPrompt("");
+    setGenerationId((n) => n + 1);
+    setLastBytes(null);
+    toast("Sıfırlandı", "info");
+  }
+
+  async function openTone(item) {
+    setBusyToneId(item.id);
+    try {
+      const full = await get(`/api/tones/${item.id}`);
+      setTone(normalizeTone(full.tone, catalog));
+      setSelectedToneId(item.id);
+      setLastPrompt("");
+      setGenerationId((n) => n + 1);
+      setView("uret");
+      toast(`"${full.tone?.name || item.name}" açıldı`, "success");
+    } catch (e) {
+      toast(`Ton açılamadı: ${e.message}`, "error");
+    } finally {
+      setBusyToneId(null);
+    }
+  }
+
+  async function downloadToneItem(item) {
+    setBusyToneId(item.id);
+    try {
+      const full = await get(`/api/tones/${item.id}`);
+      const nextTone = normalizeTone(full.tone, catalog);
+      setTone(nextTone);
+      setSelectedToneId(item.id);
+      const res = await fetch("/api/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tone: nextTone }),
+      });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || d.message || msg; } catch {}
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const name = filenameFromDisposition(res.headers.get("Content-Disposition"), `${(nextTone.name || "tone").replace(/[^A-Za-z0-9_-]+/g, "_")}.mg101patch`);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setLastBytes(blob.size);
+      toast(`İndirildi · ${blob.size} byte`, "success");
+    } catch (e) {
+      toast(`İndirme başarısız: ${e.message}`, "error");
+    } finally {
+      setBusyToneId(null);
+    }
+  }
+
+  async function deleteToneItem(item) {
+    if (!window.confirm(`"${item.name}" silinsin mi?`)) return;
+    setBusyToneId(item.id);
+    try {
+      await del(`/api/tones/${item.id}`);
+      toast("Silindi", "success");
+      if (selectedToneId === item.id) setSelectedToneId(null);
+      await refreshTones();
+    } catch (e) {
+      toast(`Silme başarısız: ${e.message}`, "error");
+    } finally {
+      setBusyToneId(null);
+    }
+  }
+
+  async function saveSettings(patch) {
+    try {
+      const next = { ...(settings || {}), ...patch };
+      const res = await put("/api/settings", patch);
+      setSettings(res && !res._err ? { ...next, ...res } : next);
+      toast("Ayarlar kaydedildi", "success");
+      const h = await get("/api/health").catch(() => null);
+      if (h) setHealth(h);
+    } catch (e) {
+      toast(`Ayar kaydedilemedi: ${e.message}`, "error");
+    }
+  }
+
+  async function uploadTemplate(file) {
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    try {
+      const res = await fetch("/api/template", { method: "POST", body: fd });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || d.message || msg; } catch {}
+        throw new Error(msg);
+      }
+      toast("Şablon yüklendi", "success");
+      const s = await get("/api/settings").catch(() => null);
+      if (s) setSettings(s);
+      const h = await get("/api/health").catch(() => null);
+      if (h) setHealth(h);
+    } catch (e) {
+      toast(`Şablon yüklenemedi: ${e.message}`, "error");
+    } finally {
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  }
+
+  async function deleteTemplate() {
+    if (!window.confirm("Şablon silinsin mi?")) return;
+    try {
+      await del("/api/template");
+      toast("Şablon silindi", "success");
+      const s = await get("/api/settings").catch(() => null);
+      if (s) setSettings(s);
+      const h = await get("/api/health").catch(() => null);
+      if (h) setHealth(h);
+    } catch (e) {
+      toast(`Şablon silinemedi: ${e.message}`, "error");
+    }
+  }
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-text mono">MG-101</span>
+          <span className="brand-sub mono">TON LAB</span>
+        </div>
+        <div className="topbar-right">
+          <span className={`conn-dot ${health?.llm ? "ok" : ""}`} aria-hidden="true" />
+          <span className="topbar-status">{health?.llm ? "LLM hazır" : "Manuel mod"}</span>
+          <span className="topbar-model mono">{settings?.llm_model || health?.model || "—"}</span>
+        </div>
+      </header>
+
+      <div className="shell">
+        <nav className="sidebar" aria-label="Ana menü">
+          <NavBtn id="uret" label="Üret" view={view} setView={setView} Icon={BoltIcon} />
+          <NavBtn id="kutuphane" label="Kütüphane" view={view} setView={setView} Icon={LibraryIcon} />
+          <NavBtn id="ayarlar" label="Ayarlar" view={view} setView={setView} Icon={SettingsIcon} />
+          <NavBtn id="yardim" label="Yardım" view={view} setView={setView} Icon={HelpIcon} />
+          <div className="sidebar-foot">
+            <div className="sidebar-foot-label">DURUM</div>
+            <div className="sidebar-foot-line">{statusLine || "—"}</div>
+            <div className="sidebar-foot-line mono small">{lastBytes ? `Son indirme: ${lastBytes} byte` : "8402 byte .mg101patch"}</div>
+          </div>
+        </nav>
+
+        <main className="main">
+          {loading && <div className="loading-bar"><span className="spinner" /> Yükleniyor...</div>}
+
+          {view === "uret" && (
+            <div className="view">
+              <section className="hero">
+                <p className="eyebrow">NUX MG-101 / QUICKTONE 7C</p>
+                <h1>Yeni ton</h1>
+                <p className="muted hero-sub">Tarz, dönem, gitar veya referans yaz.</p>
+                <div className="prompt-row">
+                  <textarea
+                    className="prompt-input"
+                    rows={3}
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                    placeholder="Örn: 80'ler thrash metal ritim, sıkı palm mute, az reverb"
+                    aria-label="Ton isteği"
+                  />
+                  <div className="prompt-actions">
+                    <button className="btn primary" onClick={() => handleGenerate()} disabled={genLoading}>
+                      {genLoading ? <><span className="spinner" /> Üretiliyor...</> : "Tone Üret"}
+                    </button>
+                    <div className="prompt-meta mono small muted">
+                      {health?.llm ? `LLM hazır · ${settings?.llm_model || health?.model || ""}` : "Manuel mod · hazır tarif"}
+                    </div>
+                  </div>
+                </div>
+                <div className="youtube-row">
+                  <span className="youtube-badge">▶ YouTube</span>
+                  <input
+                    className="input youtube-input"
+                    type="url"
+                    value={youtubeUrl}
+                    onChange={(e) => { setYoutubeUrl(e.target.value); setYoutubeInfo(null); }}
+                    placeholder="https://youtube.com/watch?v=… (opsiyonel)"
+                    aria-label="YouTube linki"
+                  />
+                  {youtubeUrl && (
+                    <button
+                      className="chip"
+                      type="button"
+                      onClick={() => { setYoutubeUrl(""); setYoutubeInfo(null); }}
+                    >
+                      Temizle
+                    </button>
+                  )}
+                </div>
+                {youtubeInfo && (
+                  <div className="youtube-detected">
+                    <span className="muted small mono">YouTube:</span>{" "}
+                    <strong>{youtubeInfo.title}</strong>
+                    <span className="muted small"> · {youtubeInfo.author}</span>
+                  </div>
+                )}
+                <div className="chips">
+                  {EXAMPLE_CHIPS.map((c) => (
+                    <button key={c} className="chip" onClick={() => { setPrompt(c); }} type="button">{c}</button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="editor-section">
+                <div className="section-head">
+                  <h2 className="view-title mono">TON</h2>
+                  <div className="section-head-right">
+                    <div className="name-bpm">
+                      <label className="field inline">
+                        <span>İsim</span>
+                        <input className="input mono tone-name" maxLength={16} value={tone.name || ""} onChange={(e) => updateTone({ name: e.target.value.toUpperCase().slice(0, 16) })} />
+                      </label>
+                      <label className="field inline">
+                        <span>BPM</span>
+                        <input className="input mono bpm" type="number" min={40} max={300} value={tone.bpm ?? 120} onChange={(e) => updateTone({ bpm: clampInt(e.target.value, 40, 300, 120) })} />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <SignalRail
+                  order={UI_ORDER}
+                  labels={BLOCK_LABELS}
+                  defs={blockMap}
+                  blocks={tone.blocks || {}}
+                  selected={selectedBlock}
+                  onSelect={setSelectedBlock}
+                />
+
+                <BlockPanel
+                  id={selectedBlock}
+                  label={BLOCK_LABELS[selectedBlock] || selectedBlock.toUpperCase()}
+                  def={blockMap[selectedBlock]}
+                  block={tone.blocks?.[selectedBlock] || {}}
+                  onToggle={(on) => updateBlock(selectedBlock, { on })}
+                  onModel={(model) => updateBlock(selectedBlock, { model })}
+                  onKnob={(name, val) => updateKnob(selectedBlock, name, val)}
+                />
+
+                <div className="refine-row">
+                  <span className="muted small">Rötuş:</span>
+                  {REFINE_CHIPS.map((c) => (
+                    <button key={c} className="chip chip-refine" type="button" onClick={() => handleGenerate(c)} disabled={genLoading}>{c}</button>
+                  ))}
+                </div>
+
+                <div className="editor-footer">
+                  <div className="editor-footer-left">
+                    <button className="btn primary" onClick={handleRender} disabled={rendering}>
+                      {rendering ? <><span className="spinner" /> Hazırlanıyor...</> : "Tonu İndir"}
+                    </button>
+                    <button className="btn secondary" onClick={() => setPreviewOpen((v) => !v)} type="button">
+                      {previewOpen ? "Önizlemeyi Gizle" : "Sesi Önizle"}
+                    </button>
+                    <button className="btn secondary" onClick={handleSave} disabled={saving}>
+                      {saving ? "Kaydediliyor..." : "Kütüphaneye Kaydet"}
+                    </button>
+                    <button className="btn ghost" onClick={handleReset} type="button">Sıfırla</button>
+                  </div>
+                  <div className="editor-footer-right mono small muted">
+                    {lastBytes ? `Son dosya: ${lastBytes} byte` : "Çıktı: 8402 byte .mg101patch"}
+                  </div>
+                </div>
+
+                {previewOpen && (
+                  <Suspense fallback={<div className="preview-loading">Ses motoru yükleniyor…</div>}>
+                    <TonePreview
+                      key={`${generationId}:${selectedToneId || ""}`}
+                      tone={tone}
+                      catalog={catalog}
+                      promptHint={lastPrompt}
+                      selectionKey={`${generationId}:${selectedToneId || ""}`}
+                      onClose={() => setPreviewOpen(false)}
+                    />
+                  </Suspense>
+                )}
+              </section>
+            </div>
+          )}
+
+          {view === "kutuphane" && (
+            <div className="view">
+              <div className="section-head">
+                <h2 className="view-title mono">KÜTÜPHANE</h2>
+                <button className="btn secondary" onClick={refreshTones}>Yenile</button>
+              </div>
+              {tones.length === 0 ? (
+                <div className="empty">
+                  <div className="empty-title">Henüz kayıtlı ton yok</div>
+                  <p className="muted">Üret sekmesinde bir ton oluşturup "Kütüphaneye Kaydet"e bas.</p>
+                </div>
+              ) : (
+                <div className="tone-grid">
+                  {tones.map((t) => (
+                    <article key={t.id} className={`tone-card ${selectedToneId === t.id ? "selected" : ""}`}>
+                      <div className="tone-card-top">
+                        <div className="tone-card-name">
+                          {t.favorite ? <span className="star" title="Favori">★</span> : null}
+                          <span className="mono">{t.name || "İsimsiz"}</span>
+                        </div>
+                        <span className="badge">{t.amp || "AMP"}</span>
+                      </div>
+                      <div className="tone-card-meta muted small">
+                        <span>{fmtDate(t.updated_at || t.created_at)}</span>
+                        <span className="mono">{t.id?.slice?.(0, 8) || ""}</span>
+                      </div>
+                      <div className="tone-card-actions">
+                        <button className="btn small" onClick={() => openTone(t)} disabled={busyToneId === t.id}>Aç</button>
+                        <button className="btn small secondary" onClick={() => downloadToneItem(t)} disabled={busyToneId === t.id}>İndir</button>
+                        <button className="btn small danger" onClick={() => deleteToneItem(t)} disabled={busyToneId === t.id}>Sil</button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {view === "ayarlar" && (
+            <div className="view">
+              <div className="section-head">
+                <h2 className="view-title mono">AYARLAR</h2>
+              </div>
+
+              <div className="settings-grid">
+                <section className="panel">
+                  <h3>Render modu</h3>
+                  <p className="muted small">Fabrika kabinleri doğrudan modelden duyulur. Template modu kendi şablonundaki IR’ı kullanır.</p>
+                  <div className="radio-group">
+                    <label className={`radio-card ${ (settings?.render_mode || "factory") === "factory" ? "active" : ""}`}>
+                      <input type="radio" name="render_mode" value="factory" checked={(settings?.render_mode || "factory") === "factory"} onChange={() => saveSettings({ render_mode: "factory" })} />
+                      <span className="radio-title">Fabrika kabinleri</span>
+                      <span className="muted small">Template yok, IR temizlenir.</span>
+                    </label>
+                    <label className={`radio-card ${settings?.render_mode === "template" ? "active" : ""}`}>
+                      <input type="radio" name="render_mode" value="template" checked={settings?.render_mode === "template"} onChange={() => saveSettings({ render_mode: "template" })} />
+                      <span className="radio-title">Template (IR)</span>
+                      <span className="muted small">/data/template.mg101patch içindeki IR kullanılır.</span>
+                    </label>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <h3>Şablon yükle</h3>
+                  <p className="muted small">QuickTone’dan dışa aktardığın 8402 baytlık .mg101patch dosyasını yükle.</p>
+                  <div className="template-box">
+                    <div className="template-meta">
+                      <span className={`dot ${settings?.template?.present || health?.template ? "green" : "gray"}`} aria-hidden="true" />
+                      <div>
+                        <div className="template-name">{settings?.template?.name || (settings?.template?.present || health?.template ? "template.mg101patch" : "Şablon yok")}</div>
+                        <div className="muted small mono">{settings?.template?.size ? `${settings.template.size} byte` : "—"}</div>
+                      </div>
+                    </div>
+                    <div className="template-actions">
+                      <input ref={fileRef} type="file" accept=".mg101patch,application/octet-stream" className="file-input" onChange={(e) => uploadTemplate(e.target.files?.[0])} />
+                      {(settings?.template?.present || health?.template) && <button className="btn small danger" onClick={deleteTemplate}>Sil</button>}
+                    </div>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <h3>LLM modeli</h3>
+                  <p className="muted small">Üretim için kullanılacak OpenCode Go modeli.</p>
+                  <select className="input" value={settings?.llm_model || "beam-contributor"} onChange={(e) => saveSettings({ llm_model: e.target.value })}>
+                    <option value="beam-contributor">beam-contributor</option>
+                    <option value="iceman-contributor-free">iceman-contributor-free</option>
+                  </select>
+                  <div className="status-lines">
+                    <div className="status-line"><span className="muted">Durum</span><span className={health?.llm ? "ok-text" : "muted"}>{health?.llm ? "LLM hazır" : "Manuel mod"}</span></div>
+                    <div className="status-line"><span className="muted">Model</span><span className="mono">{health?.model || settings?.llm_model || "—"}</span></div>
+                    <div className="status-line"><span className="muted">Şablon</span><span>{(settings?.template?.present || health?.template) ? "Var" : "Yok"}</span></div>
+                  </div>
+                </section>
+
+                <section className="panel">
+                  <h3>Varsayılan BPM</h3>
+                  <p className="muted small">Yeni tonlar için başlangıç temposu.</p>
+                  <input className="input mono bpm" type="number" min={40} max={300} value={settings?.default_bpm ?? 120}
+                    onChange={(e) => setSettings((s) => ({ ...(s || {}), default_bpm: clampInt(e.target.value, 40, 300, 120) }))}
+                    onBlur={(e) => saveSettings({ default_bpm: clampInt(e.target.value, 40, 300, 120) })} />
+                  <p className="muted small mt">Değer alanından çıkınca kaydedilir.</p>
+                </section>
+              </div>
+            </div>
+          )}
+
+          {view === "yardim" && (
+            <div className="view">
+              <div className="section-head">
+                <h2 className="view-title mono">YARDIM</h2>
+              </div>
+              <div className="help-grid">
+                <section className="panel">
+                  <h3>QuickTone içe aktarma</h3>
+                  <ol className="help-list">
+                    <li>Bu uygulamada tonu üret ve <strong>Tonu İndir</strong> ile <span className="mono">.mg101patch</span> dosyasını al.</li>
+                    <li>Windows’ta QuickTone’u aç ve MG-101’i USB ile bağla.</li>
+                    <li>QuickTone’da <strong>Import → 7C</strong> seçip dosyayı içe aktar.</li>
+                    <li>İşlem bitince cihazdaki 7C slotunu çal.</li>
+                  </ol>
+                </section>
+                <section className="panel">
+                  <h3>Önemli notlar</h3>
+                  <ul className="help-list">
+                    <li><strong>Sunucu cihaza doğrudan yazamaz.</strong> İndirme + QuickTone import gereklidir.</li>
+                    <li><strong>YouTube linki:</strong> video başlığı/kanalı üzerinden tahmin; ses analizi değil. Başlık yanıltıcıysa şarkı adını yaz.</li>
+                    <li>Dosya formatı sabittir: <span className="mono">8402 byte</span> <span className="mono">.mg101patch</span>.</li>
+                    <li>IR notu: Fabrika kabinleri modunda IR temizlenir; kendi IR’ını kullanmak için Template (IR) modunu seç ve şablon yükle.</li>
+                    <li>Ücretsiz model notu: LLM kullanıldığında prompt/ton verisi seçilen modele gider; hassas bilgi yazma. LLM yoksa manuel mod ve hazır tarifler çalışır.</li>
+                  </ul>
+                </section>
+                <section className="panel">
+                  <h3>Hızlı ipuçları</h3>
+                  <ul className="help-list">
+                    <li>Prompt’ta tarz + dönem + gitar + kullanım (ritim/lead/clean) yaz.</li>
+                    <li>“Daha parlak / Daha az gain / Daha tok / Daha geniş” rötuşları mevcut tonu baz alır.</li>
+                    <li>Bypass kartlar soluk görünür; amber kenar aktif kartı belirtir.</li>
+                  </ul>
+                </section>
+              </div>
+            </div>
+          )}
+        </main>
+      </div>
+
+      <div className="toast-wrap" aria-live="polite" aria-atomic="true">
+        {toasts.map((t) => (
+          <div key={t.id} className={`toast toast-${t.kind}`}>{t.message}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function NavBtn({ id, label, view, setView, Icon }) {
+  const active = view === id;
+  return (
+    <button className={`nav-btn ${active ? "active" : ""}`} onClick={() => setView(id)} aria-current={active ? "page" : undefined}>
+      {Icon ? <Icon size={15} /> : null}
+      <span className="nav-label">{label}</span>
+    </button>
+  );
+}

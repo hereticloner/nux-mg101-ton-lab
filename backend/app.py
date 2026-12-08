@@ -1,0 +1,331 @@
+"""FastAPI application for MG-101 Tone Lab."""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import uuid
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from starlette.middleware.base import BaseHTTPMiddleware
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+import httpx
+
+import db
+import llm
+import recipes
+import renderer
+import youtube as youtube_meta
+
+APP_VERSION = "1.0.0"
+RECORD_SIZE = 8402
+
+
+def _auth_creds():
+    return os.getenv("APP_USERNAME", "kullanici"), os.getenv("APP_PASSWORD", "change-me")
+
+
+class BasicAuthMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        # Local development only; never set DEV_NO_AUTH in production.
+        if os.getenv("DEV_NO_AUTH") == "1":
+            return await call_next(request)
+        if request.url.path in ("/api/health", "/icon.svg"):
+            return await call_next(request)
+        # The AudioWorklet module fetch does not carry the page's Basic auth
+        # credentials, so the engine assets must be reachable without auth.
+        if request.url.path.startswith("/assets/nam-worklet-") or request.url.path.startswith("/assets/nam-engine-"):
+            return await call_next(request)
+        username, password = _auth_creds()
+        auth = request.headers.get("Authorization", "")
+        if not auth.startswith("Basic "):
+            return JSONResponse(
+                {"detail": "Authentication required"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="mg101"'},
+            )
+        import base64
+
+        try:
+            decoded = base64.b64decode(auth[6:]).decode("utf-8")
+            user, pwd = decoded.split(":", 1)
+        except Exception:
+            return JSONResponse(
+                {"detail": "Bad credentials"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="mg101"'},
+            )
+        if not (secrets.compare_digest(user, username) and secrets.compare_digest(pwd, password)):
+            return JSONResponse(
+                {"detail": "Bad credentials"},
+                status_code=401,
+                headers={"WWW-Authenticate": 'Basic realm="mg101"'},
+            )
+        return await call_next(request)
+
+
+app = FastAPI(title="MG-101 Tone Lab")
+app.add_middleware(BasicAuthMiddleware)
+
+
+@app.on_event("startup")
+def _startup():
+    db.init_db()
+
+
+# ---------- health ----------
+@app.get("/api/health")
+def health():
+    template_path = db.data_dir() / "template.mg101patch"
+    llm_key = os.getenv("LLM_API_KEY", "")
+    model = db.get_setting("llm_model", os.getenv("LLM_MODEL", "beam-contributor"))
+    return {
+        "status": "ok",
+        "version": APP_VERSION,
+        "llm": bool(llm_key),
+        "model": model,
+        "template": template_path.exists(),
+    }
+
+
+# ---------- catalog ----------
+@app.get("/api/catalog")
+def catalog():
+    return renderer.catalog_payload()
+
+
+# ---------- recipes ----------
+@app.get("/api/recipes")
+def get_recipes():
+    return {"recipes": recipes.load_recipes()}
+
+
+# ---------- generate ----------
+@app.post("/api/generate")
+async def generate(request: Request):
+    body = await request.json()
+    prompt = str(body.get("prompt") or "").strip()
+    youtube_url = str(body.get("youtube_url") or "").strip()
+    base_tone = body.get("base_tone")
+    model = body.get("model") or db.get_setting("llm_model", os.getenv("LLM_MODEL", "beam-contributor"))
+
+    youtube_info = None
+    youtube_error = None
+    if youtube_url:
+        try:
+            youtube_info = await youtube_meta.fetch_metadata(youtube_url)
+        except youtube_meta.YouTubeError as exc:
+            youtube_error = str(exc)
+            if not prompt:
+                raise HTTPException(status_code=400, detail=youtube_error)
+    if not prompt and not youtube_info:
+        raise HTTPException(status_code=400, detail="Bir ton istegi veya YouTube linki yaz.")
+
+    effective_prompt = prompt or "Bu videodaki gitar tonuna yakin bir ton uret."
+    try:
+        tone = await llm.generate(
+            effective_prompt, base_tone=base_tone, model=model, youtube=youtube_info
+        )
+        return {
+            "tone": tone,
+            "source": "llm",
+            "model": model,
+            "youtube": youtube_info,
+            "youtube_error": youtube_error,
+        }
+    except Exception:
+        tone = recipes.fallback_tone(effective_prompt)
+        return {
+            "tone": tone,
+            "source": "recipe",
+            "model": model,
+            "warning": "LLM kullanilamadi, hazir tarif kullanildi.",
+            "youtube": youtube_info,
+            "youtube_error": youtube_error,
+        }
+
+
+# ---------- render ----------
+@app.post("/api/render")
+async def render(request: Request):
+    body = await request.json()
+    tone = body.get("tone")
+    if not isinstance(tone, dict):
+        raise HTTPException(status_code=400, detail="ton gecersiz")
+    mode = body.get("mode") or db.get_setting("render_mode", "factory")
+    template_bytes = None
+    clear_ir = True
+    if mode == "template":
+        template_path = db.data_dir() / "template.mg101patch"
+        if not template_path.exists():
+            raise HTTPException(status_code=400, detail="Template bulunamadi. Once yukleyin.")
+        template_bytes = template_path.read_bytes()
+        clear_ir = False
+    try:
+        data = renderer.render_tone(tone, template=template_bytes, clear_ir=clear_ir)
+    except renderer.ToneError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    name = renderer.ascii_name(tone.get("name", "TONE"), 16).strip() or "TONE"
+    filename = f"{name}.mg101patch"
+    return Response(
+        content=data,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+# ---------- tones CRUD ----------
+@app.get("/api/tones")
+def list_tones():
+    tones = db.list_tones()
+    out = []
+    for t in tones:
+        out.append(
+            {
+                "id": t["id"],
+                "name": t["name"],
+                "amp": renderer.tone_label(t["tone"]),
+                "created_at": t["created_at"],
+                "updated_at": t["updated_at"],
+                "favorite": t["favorite"],
+            }
+        )
+    return {"tones": out}
+
+
+@app.post("/api/tones")
+async def create_tone(request: Request):
+    body = await request.json()
+    tone = body.get("tone")
+    if not isinstance(tone, dict):
+        raise HTTPException(status_code=400, detail="ton gecersiz")
+    try:
+        renderer.validate_tone(tone)
+    except renderer.ToneError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    saved = db.create_tone(tone)
+    return {
+        "id": saved["id"],
+        "name": saved["name"],
+        "tone": saved["tone"],
+        "created_at": saved["created_at"],
+        "updated_at": saved["updated_at"],
+        "favorite": saved["favorite"],
+        "amp": renderer.tone_label(saved["tone"]),
+    }
+
+
+@app.get("/api/tones/{tone_id}")
+def get_tone(tone_id: str):
+    t = db.get_tone(tone_id)
+    if t is None:
+        raise HTTPException(status_code=404, detail="Ton bulunamadi.")
+    return {
+        "id": t["id"],
+        "name": t["name"],
+        "tone": t["tone"],
+        "created_at": t["created_at"],
+        "updated_at": t["updated_at"],
+        "favorite": t["favorite"],
+        "amp": renderer.tone_label(t["tone"]),
+    }
+
+
+@app.put("/api/tones/{tone_id}")
+async def update_tone(tone_id: str, request: Request):
+    body = await request.json()
+    tone = body.get("tone")
+    if not isinstance(tone, dict):
+        raise HTTPException(status_code=400, detail="ton gecersiz")
+    try:
+        renderer.validate_tone(tone)
+    except renderer.ToneError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    saved = db.update_tone(tone_id, tone)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Ton bulunamadi.")
+    return {
+        "id": saved["id"],
+        "name": saved["name"],
+        "tone": saved["tone"],
+        "created_at": saved["created_at"],
+        "updated_at": saved["updated_at"],
+        "favorite": saved["favorite"],
+        "amp": renderer.tone_label(saved["tone"]),
+    }
+
+
+@app.delete("/api/tones/{tone_id}")
+def delete_tone(tone_id: str):
+    ok = db.delete_tone(tone_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Ton bulunamadi.")
+    return {"ok": True}
+
+
+# ---------- settings ----------
+@app.get("/api/settings")
+def get_settings():
+    s = db.all_settings()
+    render_mode = s.get("render_mode", "factory")
+    llm_model = s.get("llm_model", os.getenv("LLM_MODEL", "beam-contributor"))
+    default_bpm = int(s.get("default_bpm", "120"))
+    template_path = db.data_dir() / "template.mg101patch"
+    template_info = {"present": template_path.exists(), "name": None, "size": None}
+    if template_path.exists():
+        template_info["name"] = template_path.name
+        template_info["size"] = template_path.stat().st_size
+    return {
+        "render_mode": render_mode,
+        "llm_model": llm_model,
+        "default_bpm": default_bpm,
+        "template": template_info,
+    }
+
+
+@app.put("/api/settings")
+async def update_settings(request: Request):
+    body = await request.json()
+    if "render_mode" in body and body["render_mode"] is not None:
+        if body["render_mode"] not in ("factory", "template"):
+            raise HTTPException(status_code=400, detail="Gecersiz render modu.")
+        db.set_setting("render_mode", body["render_mode"])
+    if "llm_model" in body and body["llm_model"] is not None:
+        db.set_setting("llm_model", body["llm_model"])
+    if "default_bpm" in body and body["default_bpm"] is not None:
+        bpm = int(body["default_bpm"])
+        if not 40 <= bpm <= 300:
+            raise HTTPException(status_code=400, detail="BPM 40-300 olmali.")
+        db.set_setting("default_bpm", bpm)
+    return get_settings()
+
+
+# ---------- template ----------
+@app.post("/api/template")
+async def upload_template(file: UploadFile = File(...)):
+    content = await file.read()
+    if len(content) != RECORD_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Template {len(content)} B; {RECORD_SIZE} B bekleniyordu.",
+        )
+    path = db.data_dir() / "template.mg101patch"
+    path.write_bytes(content)
+    return {"ok": True, "name": file.filename, "size": len(content)}
+
+
+@app.delete("/api/template")
+def delete_template():
+    path = db.data_dir() / "template.mg101patch"
+    if path.exists():
+        path.unlink()
+    return {"ok": True}
+
+
+# ---------- static / SPA ----------
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+if STATIC_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")

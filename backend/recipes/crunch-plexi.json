@@ -1,0 +1,16 @@
+{
+  "name": "PLEXI CRUNCH",
+  "bpm": 120,
+  "blocks": {
+    "gate": {"on": true, "model": "NR", "knobs": {"sens": 45, "decay": 30}},
+    "cmp": {"on": false},
+    "efx": {"on": true, "model": "T SCREAMER", "knobs": {"drive": 20, "tone": 55, "level": 70}},
+    "amp": {"on": true, "model": "PLEXI 100", "knobs": {"gain": 55, "pres": 45, "level": 70, "bass": 50, "middle": 60, "treb": 60}},
+    "eq": {"on": false},
+    "mod": {"on": false},
+    "dly": {"on": true, "model": "ANALOG DELAY", "knobs": {"rate": 30, "echo": 30, "inten": 20}},
+    "rvb": {"on": true, "model": "ROOM", "knobs": {"decay": 25, "tone": 50, "level": 20}},
+    "cab": {"on": true, "model": "GREEN 412", "knobs": {"level": 60, "low_cut": 45, "high_cut": 55}},
+    "sr": {"knobs": {"patch_min": 0, "patch_max": 100, "patch_level": 75, "patch_level_position": 1}}
+  }
+}

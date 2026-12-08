@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+pytest-of-*/
+frontend/node_modules/
+frontend/dist/
+backend/static/
+data/
+.env
+*.mg101patch
+deploy/sync-vault-to-github.sh

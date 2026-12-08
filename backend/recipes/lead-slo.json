@@ -1,0 +1,16 @@
+{
+  "name": "SLO LEAD",
+  "bpm": 120,
+  "blocks": {
+    "gate": {"on": true, "model": "NR", "knobs": {"sens": 50, "decay": 30}},
+    "cmp": {"on": false},
+    "efx": {"on": true, "model": "T SCREAMER", "knobs": {"drive": 20, "tone": 55, "level": 70}},
+    "amp": {"on": true, "model": "SLO 100", "knobs": {"gain": 65, "pres": 50, "level": 70, "bass": 55, "middle": 60, "treb": 60}},
+    "eq": {"on": false},
+    "mod": {"on": false},
+    "dly": {"on": true, "model": "TAPE ECHO", "knobs": {"time": 30, "level": 30, "repeat": 35}},
+    "rvb": {"on": true, "model": "PLATE", "knobs": {"decay": 30, "level": 20}},
+    "cab": {"on": true, "model": "SLO 412", "knobs": {"level": 60, "low_cut": 45, "high_cut": 55}},
+    "sr": {"knobs": {"patch_min": 0, "patch_max": 100, "patch_level": 75, "patch_level_position": 1}}
+  }
+}
