@@ -300,6 +300,34 @@ def _drive_shaper(x: np.ndarray, efx: dict) -> np.ndarray:
     return np.clip(y, -1.0, 1.0)
 
 
+def _soft_gate(x: np.ndarray, gate: dict) -> np.ndarray:
+    """Tarayici gate worklet'inin kare tabanli karsiligi (yumusak genisletici)."""
+    sens01 = _clamp(float(gate.get("sens01", 0.5)), 0.0, 1.0)
+    decay01 = _clamp(float(gate.get("decay01", 0.5)), 0.0, 1.0)
+    thr_db = -55 + 40 * sens01
+    release_s = 0.05 + 0.45 * decay01
+    hop = 240  # 5 ms @48k
+    n_frames = int(np.ceil(len(x) / hop)) or 1
+    gains = np.ones(n_frames)
+    env = 1.0
+    atk = 1 - math.exp(-1.0 / (0.005 * SR / hop))
+    rel = 1 - math.exp(-1.0 / (release_s * SR / hop))
+    for i in range(n_frames):
+        chunk = x[i * hop:(i + 1) * hop]
+        rms = float(np.sqrt(np.mean(chunk.astype(np.float64) ** 2))) if chunk.size else 0.0
+        db = 20 * math.log10(max(rms, 1e-9))
+        if db >= thr_db:
+            target = 1.0
+        else:
+            target = min(10 ** (-min(60.0, thr_db - db) / 20), env)
+        coef = atk if target > env else rel
+        env += (target - env) * coef
+        gains[i] = env
+    centers = (np.arange(n_frames) * hop + hop / 2)
+    sample_gains = np.interp(np.arange(len(x)), centers, gains)
+    return x * sample_gains
+
+
 def _lfo(n: int, rate: float, sr: int = SR) -> np.ndarray:
     return np.sin(2 * math.pi * rate * np.arange(n) / sr)
 
@@ -329,6 +357,10 @@ def _apply_mod_numpy(x: np.ndarray, mod: dict) -> np.ndarray:
     if mtype == "rotary":
         d = 0.005 * SR + 0.002 * depth * SR * np.sin(2 * math.pi * rate * t)
         wet = _var_delay(x, d) * (1 - 0.25 * depth + 0.25 * depth * np.sin(math.pi * rate * t))
+        return x * (1 - mix * 0.5) + mix * wet
+    if mtype == "chorus":
+        d = (0.02 + 0.005 * depth * np.sin(2 * math.pi * rate * t)) * SR
+        wet = _var_delay(x, d)
         return x * (1 - mix * 0.5) + mix * wet
     if mtype == "flanger":
         d = (0.005 + 0.002 * depth * np.sin(2 * math.pi * rate * t)) * SR
@@ -441,6 +473,14 @@ def _resolve_ir(cab_name: str, workdir: Path) -> Path:
     return _mono_wav48(_demo_dir() / "irs" / fname, workdir)
 
 
+def _resolve_reverb_ir(rtype: str, workdir: Path) -> Path:
+    fname = {"room": "room.ir", "hall": "hall.ir", "plate": "plate.ir",
+             "spring": "spring.ir"}.get(rtype, "room.ir")
+    override = nam_models.models_dir() / "reverb" / fname
+    src = override if override.exists() else _demo_dir() / "reverbs" / fname
+    return _mono_wav48(src, workdir)
+
+
 def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     import pedalboard as pb
     from pedalboard.io import AudioFile
@@ -449,14 +489,11 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     workdir.mkdir(parents=True, exist_ok=True)
     params = map_chain(spec, renderer.catalog_payload())
     x = _decode48(di_path)
+    if params.get("gate"):
+        x = _soft_gate(x, params["gate"])
 
-    # Pedalboard seg1: gate + kompresor
+    # Pedalboard seg1: kompresor
     seg1 = []
-    gate = params.get("gate")
-    if gate:
-        seg1.append(_plugin(pb, "NoiseGate",
-                            threshold_db=-55 + 40 * gate["sens01"], ratio=10,
-                            attack_ms=5, release_ms=(0.05 + 0.45 * gate["decay01"]) * 1000))
     cmp_ = params.get("cmp")
     if cmp_:
         seg1.append(_plugin(pb, "Compressor", threshold_db=cmp_["threshold"], ratio=cmp_["ratio"],
@@ -514,16 +551,13 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
                                 gain_db=float(band["gain"]), q=1.0))
     mod = params.get("mod")
     if mod and mod.get("supported"):
-        if mod["type"] == "chorus":
-            seg3.append(_plugin(pb, "Chorus", rate_hz=float(mod["rate"]), depth=float(mod["depth"]),
-                                feedback=0.3, mix=float(mod["mix"])))
-        elif mod["type"] == "phaser":
+        if mod["type"] == "phaser":
             seg3.append(_plugin(pb, "Phaser", rate_hz=float(mod["rate"]), depth=float(mod["depth"]),
                                 feedback=0.3, mix=float(mod["mix"])))
     x = _run_board(seg3, x)
 
     # Numpy modlari (tremolo/vibrato/detune/rotary/flanger)
-    if mod and mod.get("supported") and mod["type"] in ("tremolo", "vibrato", "detune", "rotary", "flanger"):
+    if mod and mod.get("supported") and mod["type"] in ("tremolo", "vibrato", "detune", "rotary", "flanger", "chorus"):
         x = _apply_mod_numpy(x, mod)
 
     # Delay (paralel wet/dry) + Reverb + limiter/master
@@ -538,13 +572,19 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
         ])
         seg4.append(pb.Mix([_plugin(pb, "Gain", gain_db=0.0), wet_chain]))
     rvb = params.get("rvb")
+    reverb_mode = None
     if rvb:
-        tone01 = _clamp((float(rvb["tone"]) - 1000) / 9000, 0.0, 1.0)
-        seg4.append(_plugin(pb, "Reverb",
-                            room_size=_clamp(float(rvb["decay"]) / 6.0, 0.05, 0.95),
-                            damping=1.0 - tone01 * 0.85,
-                            wet_level=float(rvb["mix"]),
-                            dry_level=max(0.0, 1.0 - float(rvb["mix"]) * 0.5)))
+        # Gercek IR konvolusyonu (tarayici ile ayni IR'lar): algoritmik reverb metalik halkasi yerine dogal kuyruk.
+        ir_path = _resolve_reverb_ir(rvb["type"], workdir)
+        wet = float(rvb["mix"])
+        dry_db = 20 * math.log10(max(1e-4, 1.0 - wet * 0.5))
+        wet_db = 20 * math.log10(max(1e-4, wet))
+        wet_chain = pb.Pedalboard([
+            pb.Convolution(str(ir_path), 1.0),
+            _plugin(pb, "Gain", gain_db=float(wet_db)),
+        ])
+        seg4.append(pb.Mix([_plugin(pb, "Gain", gain_db=float(dry_db)), wet_chain]))
+        reverb_mode = "convolution"
     seg4.append(_plugin(pb, "Limiter", threshold_db=-3.0))
     seg4.append(_plugin(pb, "Gain", gain_db=20 * math.log10(max(1e-4, float(params.get("master", 0.8))))))
     y = _run_board(seg4, x)
@@ -560,4 +600,5 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
         "peak_db": round(20 * math.log10(max(peak, 1e-12)), 1),
         "rms_db": round(20 * math.log10(max(rms, 1e-12)), 1),
         "cab_baked": cab_baked,
+        "reverb_mode": reverb_mode,
     }

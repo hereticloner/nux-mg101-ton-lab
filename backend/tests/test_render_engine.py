@@ -118,3 +118,61 @@ def test_render_smoke_stubbed_nam(tmp_path, monkeypatch):
     assert out.exists()
     assert metrics["duration_sec"] == pytest.approx(2.0, abs=0.1)
     assert metrics["peak_db"] <= 0.5
+
+
+def test_soft_gate_attenuates_quiet_passes_loud():
+    import numpy as np
+    sr = 48000
+    t = np.arange(sr * 2) / sr
+    quiet = 0.001 * np.sin(2 * np.pi * 220 * t[:sr])
+    loud = 0.3 * np.sin(2 * np.pi * 220 * t[:sr])
+    x = np.concatenate([quiet, loud])
+    y = render_engine._soft_gate(x, {"sens01": 0.5, "decay01": 0.5})
+    in_q = float(np.sqrt(np.mean(quiet[sr // 2:] ** 2)))
+    out_q = float(np.sqrt(np.mean(y[sr // 2:sr] ** 2)))
+    out_l = float(np.sqrt(np.mean(y[sr:] ** 2)))
+    in_l = float(np.sqrt(np.mean(loud ** 2)))
+    assert 20 * np.log10(max(out_q, 1e-9) / in_q) < -15
+    assert abs(20 * np.log10(out_l / in_l)) < 3
+
+
+def test_drive_shaper_aliasing_low():
+    import numpy as np
+    sr = 48000
+    t = np.arange(sr * 2) / sr
+    x = 0.8 * np.sin(2 * np.pi * 1000 * t)
+    y = render_engine._drive_shaper(x, {"drive": 31, "curve": "hard"})
+    mag = np.abs(np.fft.rfft(y * np.hanning(len(y))))
+    freqs = np.fft.rfftfreq(len(y), 1 / sr)
+    total = float(np.sum(mag[(freqs > 100) & (freqs < 20000)] ** 2))
+    harm = 0.0
+    for k in range(1, 20):
+        harm += float(np.sum(mag[np.abs(freqs - 1000 * k) < 30] ** 2))
+    alias_ratio = 1 - harm / max(total, 1e-12)
+    assert alias_ratio < 0.04, f"alias orani cok yuksek: {alias_ratio:.3f}"
+
+
+@pytest.mark.skipif(
+    __import__("importlib.util", fromlist=["util"]).find_spec("pedalboard") is None,
+    reason="pedalboard yok (yerel musl ortamı)",
+)
+def test_reverb_is_convolution_tail_audible(tmp_path, monkeypatch):
+    import numpy as np
+    sr = 48000
+    x = np.zeros(sr * 3, dtype=np.float32)
+    x[4800] = 0.8
+    di = tmp_path / "imp.wav"
+    with wave.open(str(di), "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes((x * 32767).astype("<i2").tobytes())
+    spec = _spec(rvb={"on": True, "model": "ROOM", "knobs": {"decay": 50, "tone": 50, "level": 60}},
+                 amp={"on": False, "model": "BRIT 800", "knobs": {}},
+                 cab={"on": False, "model": "GREEN 412", "knobs": {}})
+    monkeypatch.setattr(render_engine, "_run_nam", lambda v, m, w: v)
+    out = tmp_path / "out.wav"
+    metrics = render_engine.render_wav(spec, str(di), str(out), tmp_path)
+    assert metrics.get("reverb_mode") == "convolution"
+    y = render_engine._decode48(out)
+    tail = y[int(sr * 0.3):int(sr * 1.0)]
+    tail_db = 20 * np.log10(max(1e-12, float(np.sqrt(np.mean(tail.astype(np.float64) ** 2)))))
+    assert tail_db > -58, f"reverb kuyrugu duyulmuyor: {tail_db:.1f} dB"
