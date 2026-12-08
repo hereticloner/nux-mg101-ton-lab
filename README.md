@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="MG-101 Ton Lab — processor, knobs and speaker cabinet illustration" width="100%">
+<img src="docs/assets/cf-illus-hero.jpg" alt="MG-101 Ton Lab — processor, guitar and cabinet illustration" width="640">
 
 # MG-101 Ton Lab
 
@@ -45,6 +45,10 @@ approximate NAM/IR chain before you ever touch the hardware.
 | 🗂️ **Library** (`Kütüphane`) | Save, open, download and delete tones (SQLite). |
 | ⚙️ **Settings** (`Ayarlar`) | Factory cabinet / template (IR) mode, template upload, LLM model choice. |
 | ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
+
+<div align="center">
+<img src="docs/assets/cf-illus-pedals.jpg" alt="Effect pedalboard illustration" width="640">
+</div>
 
 ## How it works
 
