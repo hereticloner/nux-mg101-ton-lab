@@ -828,3 +828,39 @@ html { scrollbar-color: #3a3a40 transparent; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #3a3a40; border-radius: 5px; border: 2px solid var(--bg); }
 input, textarea, select { caret-color: var(--accent); }
+
+/* Tone Match paneli */
+.tm-panel { margin-top: 16px; padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+.tm-head h3 { margin: 0; font-size: 15px; letter-spacing: 0.02em; }
+.tm-sub { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+.tm-chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.tm-chips-label { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-right: 2px; }
+.tm-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; }
+.tm-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.tm-field .input { width: 100%; height: 38px; font-size: 13px; }
+.tm-field .input::placeholder { color: #6b675f; }
+.tm-span-2 { grid-column: span 2; }
+.tm-span-3 { grid-column: span 3; }
+.tm-span-4 { grid-column: span 4; }
+.tm-span-5 { grid-column: span 5; }
+.tm-actions { grid-column: span 3; display: flex; align-items: flex-end; }
+.tm-run { height: 38px; padding: 0 18px; white-space: nowrap; }
+.tm-results { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tm-card { background: var(--panel-2); border: 1px solid var(--line); border-radius: 4px; padding: 14px 16px; min-width: 0; }
+.tm-card h4 { margin: 0 0 10px; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.tm-row { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 3px 0; font-size: 13px; line-height: 1.5; }
+.tm-k { color: var(--muted); font-size: 12px; padding-top: 1px; }
+.tm-notes { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.tm-card a { color: var(--accent); text-underline-offset: 2px; font-size: 12.5px; }
+.tm-card a:hover { filter: brightness(1.15); }
+.tm-tone-name { font-size: 15px; letter-spacing: 0.04em; }
+.tm-apply { margin-top: 12px; height: 36px; padding: 0 16px; }
+@media (max-width: 900px) {
+  .tm-span-2, .tm-span-3, .tm-actions { grid-column: span 6; }
+  .tm-span-4, .tm-span-5 { grid-column: span 12; }
+  .tm-results { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .tm-span-2, .tm-span-3, .tm-actions { grid-column: span 12; }
+  .tm-run { width: 100%; }
+}

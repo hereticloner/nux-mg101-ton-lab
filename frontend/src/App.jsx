@@ -1026,17 +1026,17 @@ export default function App() {
                     {analyzeSummary.summary && <div className="muted small">{analyzeSummary.summary}</div>}
                   </div>
                 )}
-                <section className="panel" aria-label="Tone Match" style={{ marginTop: 16, padding: 16 }}>
-                  <h3 style={{ marginTop: 0 }}>Tone Match</h3>
-                  <p className="muted small" style={{ marginTop: 0 }}>
-                    Gitarını seç, şarkıyı söyle — kayıt kurulumu senin gitarına göre MG-101'e çevrilsin.
-                  </p>
+                <section className="panel tm-panel" aria-label="Tone Match">
+                  <div className="tm-head">
+                    <h3>Tone Match</h3>
+                    <p className="tm-sub">Gitarını seç, şarkıyı söyle — kayıt kurulumu senin gitarına göre MG-101'e çevrilsin.</p>
+                  </div>
                   {tmSongs.length > 0 && (
-                    <div className="youtube-row">
-                      <span className="muted small">Popüler:</span>
+                    <div className="tm-chips">
+                      <span className="tm-chips-label">Popüler</span>
                       {tmSongs.slice(0, 6).map((s) => (
                         <button
-                          key={`${s.song}-${s.artist}`}
+                          key={s.song + "-" + s.artist}
                           type="button"
                           className="chip"
                           onClick={() => {
@@ -1051,21 +1051,21 @@ export default function App() {
                       ))}
                     </div>
                   )}
-                  <div className="youtube-row">
-                    <label className="muted small">
-                      Gitar modeli{" "}
+                  <div className="tm-grid">
+                    <label className="tm-field tm-span-4">
+                      <span className="field-label">Gitar modeli</span>
                       <input
                         className="input"
                         value={tmGear.model}
                         onChange={(e) => setTmGear({ ...tmGear, model: e.target.value })}
-                        placeholder="örn. Fender Player Stratocaster"
+                        placeholder="örn. Squier Starcaster"
                         aria-label="Gitar modeli"
                       />
                     </label>
-                    <label className="muted small">
-                      Tip{" "}
+                    <label className="tm-field tm-span-2">
+                      <span className="field-label">Tip</span>
                       <select
-                        className="select"
+                        className="input select"
                         value={tmGear.type}
                         onChange={(e) => setTmGear({ ...tmGear, type: e.target.value })}
                         aria-label="Gitar tipi"
@@ -1077,10 +1077,10 @@ export default function App() {
                         <option value="SS">2 single (SS)</option>
                       </select>
                     </label>
-                    <label className="muted small">
-                      Pickup{" "}
+                    <label className="tm-field tm-span-2">
+                      <span className="field-label">Pickup</span>
                       <select
-                        className="select"
+                        className="input select"
                         value={tmGear.pickups}
                         onChange={(e) => setTmGear({ ...tmGear, pickups: e.target.value })}
                         aria-label="Pickup tipi"
@@ -1091,10 +1091,10 @@ export default function App() {
                         <option value="mixed">Karışık</option>
                       </select>
                     </label>
-                    <label className="muted small">
-                      Pozisyon{" "}
+                    <label className="tm-field tm-span-2">
+                      <span className="field-label">Pozisyon</span>
                       <select
-                        className="select"
+                        className="input select"
                         value={tmGear.position}
                         onChange={(e) => setTmGear({ ...tmGear, position: e.target.value })}
                         aria-label="Pickup pozisyonu"
@@ -1105,65 +1105,77 @@ export default function App() {
                         <option value="both">Birlikte</option>
                       </select>
                     </label>
-                    <label className="muted small">
-                      İşlemci{" "}
-                      <select className="select" value="NUX MG-101" aria-label="İşlemci">
+                    <label className="tm-field tm-span-2">
+                      <span className="field-label">İşlemci</span>
+                      <select className="input select" value="NUX MG-101" aria-label="İşlemci">
                         <option value="NUX MG-101">NUX MG-101</option>
                       </select>
                     </label>
-                  </div>
-                  <div className="youtube-row">
-                    <input
-                      className="input"
-                      value={tmSong}
-                      onChange={(e) => setTmSong(e.target.value)}
-                      placeholder="Şarkı adı"
-                      aria-label="Şarkı adı"
-                    />
-                    <input
-                      className="input"
-                      value={tmArtist}
-                      onChange={(e) => setTmArtist(e.target.value)}
-                      placeholder="Sanatçı"
-                      aria-label="Sanatçı"
-                    />
-                    <select
-                      className="select"
-                      value={tmPart}
-                      onChange={(e) => setTmPart(e.target.value)}
-                      aria-label="Parça tipi"
-                    >
-                      <option value="rhythm">Ritim / Riff</option>
-                      <option value="lead">Lead / Solo</option>
-                    </select>
-                    <select
-                      className="select"
-                      value={tmToneType}
-                      onChange={(e) => setTmToneType(e.target.value)}
-                      aria-label="Ton tipi"
-                    >
-                      <option value="auto">Otomatik</option>
-                      <option value="clean">Clean</option>
-                      <option value="distorted">Distorted</option>
-                    </select>
-                    <button
-                      className="btn primary"
-                      onClick={handleToneMatch}
-                      disabled={tmBusy || !tmSong.trim()}
-                    >
-                      {tmBusy ? "Araştırılıyor…" : "Araştır ve Uyarla"}
-                    </button>
+                    <label className="tm-field tm-span-5">
+                      <span className="field-label">Şarkı</span>
+                      <input
+                        className="input"
+                        value={tmSong}
+                        onChange={(e) => setTmSong(e.target.value)}
+                        placeholder="Şarkı adı"
+                        aria-label="Şarkı adı"
+                      />
+                    </label>
+                    <label className="tm-field tm-span-4">
+                      <span className="field-label">Sanatçı</span>
+                      <input
+                        className="input"
+                        value={tmArtist}
+                        onChange={(e) => setTmArtist(e.target.value)}
+                        placeholder="Sanatçı"
+                        aria-label="Sanatçı"
+                      />
+                    </label>
+                    <label className="tm-field tm-span-3">
+                      <span className="field-label">Parça</span>
+                      <select
+                        className="input select"
+                        value={tmPart}
+                        onChange={(e) => setTmPart(e.target.value)}
+                        aria-label="Parça tipi"
+                      >
+                        <option value="rhythm">Ritim / Riff</option>
+                        <option value="lead">Lead / Solo</option>
+                      </select>
+                    </label>
+                    <label className="tm-field tm-span-3">
+                      <span className="field-label">Ton tipi</span>
+                      <select
+                        className="input select"
+                        value={tmToneType}
+                        onChange={(e) => setTmToneType(e.target.value)}
+                        aria-label="Ton tipi"
+                      >
+                        <option value="auto">Otomatik</option>
+                        <option value="clean">Clean</option>
+                        <option value="distorted">Distorted</option>
+                      </select>
+                    </label>
+                    <div className="tm-actions">
+                      <button
+                        className="btn primary tm-run"
+                        onClick={handleToneMatch}
+                        disabled={tmBusy || !tmSong.trim()}
+                      >
+                        {tmBusy ? "Araştırılıyor…" : "Araştır ve Uyarla"}
+                      </button>
+                    </div>
                   </div>
                   {tmResult && (
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
-                      <div className="panel" style={{ padding: 12 }}>
-                        <h4 style={{ marginTop: 0 }}>Orijinal Ton</h4>
+                    <div className="tm-results">
+                      <div className="tm-card">
+                        <h4>Orijinal Ton</h4>
                         {tmResult.original ? (
                           <>
-                            <div><span className="muted small">Gitar: </span>{tmResult.original.guitar}</div>
-                            <div><span className="muted small">Amfi: </span>{tmResult.original.amp}</div>
-                            <div><span className="muted small">Zincir: </span>{tmResult.original.chain}</div>
-                            {tmResult.original.notes && <p className="muted small">{tmResult.original.notes}</p>}
+                            <div className="tm-row"><span className="tm-k">Gitar</span><span>{tmResult.original.guitar}</span></div>
+                            <div className="tm-row"><span className="tm-k">Amfi</span><span>{tmResult.original.amp}</span></div>
+                            <div className="tm-row"><span className="tm-k">Zincir</span><span>{tmResult.original.chain}</span></div>
+                            {tmResult.original.notes && <p className="tm-notes">{tmResult.original.notes}</p>}
                             {(tmResult.original.sources || []).map((s, i) => (
                               <div key={i}>
                                 <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>
@@ -1171,20 +1183,19 @@ export default function App() {
                             ))}
                           </>
                         ) : (
-                          <p className="muted small">Kütüphane dışı şarkı — belgeli kaynak yok, LLM eşlemesi.</p>
+                          <p className="tm-notes">Kütüphane dışı şarkı — belgeli kaynak yok, LLM eşlemesi.</p>
                         )}
                       </div>
-                      <div className="panel" style={{ padding: 12 }}>
-                        <h4 style={{ marginTop: 0 }}>Senin Uyarlaman (MG-101)</h4>
-                        <div className="mono">{tmResult.tone?.name || "—"}</div>
-                        <div className="muted small">
-                          Amfi: {tmResult.tone?.blocks?.amp?.model || "—"} · Kabin: {tmResult.tone?.blocks?.cab?.model || "—"}
-                        </div>
+                      <div className="tm-card">
+                        <h4>Senin Uyarlaman (MG-101)</h4>
+                        <div className="mono tm-tone-name">{tmResult.tone?.name || "—"}</div>
+                        <div className="tm-row"><span className="tm-k">Amfi</span><span>{tmResult.tone?.blocks?.amp?.model || "—"}</span></div>
+                        <div className="tm-row"><span className="tm-k">Kabin</span><span>{tmResult.tone?.blocks?.cab?.model || "—"}</span></div>
                         {(tmResult.adaptation_notes || []).map((n, i) => (
-                          <div key={i} className="muted small">• {n}</div>
+                          <div key={i} className="tm-notes">• {n}</div>
                         ))}
-                        <div className="muted small">Kaynak: {tmResult.source}</div>
-                        <button className="btn primary" onClick={tmApplyToEditor} style={{ marginTop: 8 }}>
+                        <div className="tm-notes">Kaynak: {tmResult.source}</div>
+                        <button className="btn primary tm-apply" onClick={tmApplyToEditor}>
                           Editörde Aç
                         </button>
                       </div>
