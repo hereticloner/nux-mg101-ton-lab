@@ -47,6 +47,15 @@ approximate NAM/IR chain before you ever touch the hardware.
 | ⚙️ **Settings** (`Ayarlar`) | Factory cabinet / template (IR) mode, template upload, LLM model choice. |
 | ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
 
+## Interface
+
+<div align="center">
+<img src="docs/assets/mockup-browser.png" alt="MG-101 Ton Lab interface — tone prompt and Tone Match panel in a browser frame" width="100%">
+</div>
+
+The generate view: describe a tone (or paste a YouTube link), pick your guitar and a
+song for Tone Match, then export the 8402-byte patch from the sticky action bar.
+
 ## How it works
 
 <div align="center">
