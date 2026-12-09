@@ -37,4 +37,5 @@
 - Task 3: complete — frontend 74/74 test + build; panel + Öneriler filtresi; canlıda yakalanan kusur düzeltildi (`/api/tones` artık `_meta` döner, `test_api.py` 2 yeni test).
 - Task 4: complete — sunucu DB yedeği (`tones.db.bak-20261209`) → deploy health=200 → canlı: 19 ton (10 Spotify), tekil ID, tone-match MoP → `library` UBER HIGAIN + orijinal kurulum.
 - Final: self-review (ayrı reviewer koşulmadı) — tek Important bulgu canlı doğrulamada bulundu ve düzeltildi (liste `_meta`); kalan Minor yok.
+- Task 5 (dal düzeltme, 2026-12-09 10:06): complete — origin/master ile merge (`d7cb6b0`), 5 çakışma iki taraflı korundu; ship `shipped` (cf92834); GitHub `3cd58ee`; sunucu merged kodla deploy + canlı doğrulama (auditioned/import-patch/tone-match).
 - Ruling: Sunucu kopyası vault'un gerisindeydi (preview-v2 dosyaları yoktu); ilk deploy restart-loop'a girdi → tüm `backend/` + `frontend/src` senkronlanıp yeniden deploy edildi. Preview-v2 de böylece canlıya çıktı (kulak testi hâlâ kullanıcıda) — maliyeti: test edilmemiş kulak kapısı canlıda.
