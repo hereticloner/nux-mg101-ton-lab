@@ -1,0 +1,80 @@
+{
+  "name": "80S HEAVY",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "80s-metal"
+    ],
+    "source": "W.A.S.P., Judas Priest, Dio, Accept — 80'ler heavy metal"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 55,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": false
+    },
+    "efx": {
+      "on": true,
+      "model": "T SCREAMER",
+      "knobs": {
+        "drive": 12,
+        "tone": 55,
+        "level": 70
+      }
+    },
+    "amp": {
+      "on": true,
+      "model": "BRIT 800",
+      "knobs": {
+        "gain": 72,
+        "pres": 52,
+        "level": 68,
+        "bass": 60,
+        "middle": 58,
+        "treb": 60
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": false
+    },
+    "dly": {
+      "on": false
+    },
+    "rvb": {
+      "on": true,
+      "model": "ROOM",
+      "knobs": {
+        "decay": 20,
+        "tone": 50,
+        "level": 12
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "GREEN 412",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

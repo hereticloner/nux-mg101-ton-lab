@@ -1,0 +1,80 @@
+{
+  "name": "MELODIC DM",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "melodik-death-metal"
+    ],
+    "source": "Be'lakor, Insomnium, Omnium Gatherum — melodik death metal"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 60,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": false
+    },
+    "efx": {
+      "on": true,
+      "model": "T SCREAMER",
+      "knobs": {
+        "drive": 10,
+        "tone": 55,
+        "level": 70
+      }
+    },
+    "amp": {
+      "on": true,
+      "model": "DUAL RECT",
+      "knobs": {
+        "gain": 75,
+        "pres": 55,
+        "level": 65,
+        "bass": 65,
+        "middle": 50,
+        "treb": 65
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": false
+    },
+    "dly": {
+      "on": false
+    },
+    "rvb": {
+      "on": true,
+      "model": "ROOM",
+      "knobs": {
+        "decay": 20,
+        "tone": 50,
+        "level": 15
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "RECT 412",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

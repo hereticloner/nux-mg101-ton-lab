@@ -1,0 +1,92 @@
+{
+  "name": "POSTROCK AMB",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "post-rock",
+      "ambient"
+    ],
+    "source": "Sleep Dealer, April Rain, Message To Bears — post-rock gitar"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 35,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": true,
+      "model": "ROSE COMP",
+      "knobs": {
+        "sustain": 30,
+        "level": 55
+      }
+    },
+    "efx": {
+      "on": false
+    },
+    "amp": {
+      "on": true,
+      "model": "JAZZ CLEAN",
+      "knobs": {
+        "gain": 30,
+        "bright": 0,
+        "level": 70,
+        "bass": 50,
+        "middle": 50,
+        "treb": 55
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": true,
+      "model": "CE-1",
+      "knobs": {
+        "inten": 50,
+        "depth": 40,
+        "rate": 40
+      }
+    },
+    "dly": {
+      "on": true,
+      "model": "ANALOG DELAY",
+      "knobs": {
+        "rate": 30,
+        "echo": 30,
+        "inten": 20
+      }
+    },
+    "rvb": {
+      "on": true,
+      "model": "ROOM",
+      "knobs": {
+        "decay": 45,
+        "tone": 50,
+        "level": 35
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "JAZZ 212",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

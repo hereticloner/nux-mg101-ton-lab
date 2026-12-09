@@ -4,6 +4,14 @@ import { get, post } from "./api.js";
 import { PREVIEW_INPUTS, selectDi } from "./selectDi.js";
 import { previewSelection } from "./previewMap.js";
 import { buildPreviewParams, chainStructureKey } from "./previewParams.js";
+import {
+  applyPreviewVolume,
+  previewMode,
+  previewSelectionFromSpec,
+  previewToneKey,
+  previewWarningText,
+  shouldApplyPreviewSpec,
+} from "./previewSpec.js";
 
 // AudioWorklet (the NAM engine) needs a secure context; plain LAN HTTP is not one.
 const HTTPS_URL = "https://<tailnet-host>:8443/";
@@ -42,6 +50,7 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
   const [renderJobId, setRenderJobId] = useState(null);
   const [renderMetrics, setRenderMetrics] = useState(null);
   const [renderError, setRenderError] = useState("");
+  const [specState, setSpecState] = useState({ key: null, spec: null, error: "", loading: false });
 
   const ctxRef = useRef(null);
   const chainRef = useRef(null);
@@ -54,31 +63,57 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
   const outDataRef = useRef(null);
 
   const secure = typeof window !== "undefined" && window.isSecureContext;
+  const mode = useMemo(() => previewMode(window.location.search), []);
+  const toneKey = useMemo(() => previewToneKey(tone), [tone]);
+  const toneKeyRef = useRef(toneKey);
+  toneKeyRef.current = toneKey;
   const ampName = tone?.blocks?.amp?.model || "AMP";
   const cabName = tone?.blocks?.cab?.model || "CAB";
-  const sel = useMemo(
+  const localSel = useMemo(
     () => previewSelection(tone),
     [tone?.blocks?.amp?.model, tone?.blocks?.cab?.model],
   );
+  const activeSpec = mode === "v2" && specState.key === toneKey ? specState.spec : null;
+  const sel = mode === "v2" ? previewSelectionFromSpec(activeSpec) : localSel;
   const autoDi = useMemo(
     () => selectDi(tone, { promptHint, catalog }),
     [tone, promptHint, catalog],
   );
-  const params = useMemo(() => buildPreviewParams(tone, catalog), [tone, catalog]);
-  const liveParams = useMemo(
-    () => ({ ...params, master: (params.master ?? 0.8) * volume }),
-    [params, volume],
-  );
+  const localParams = useMemo(() => buildPreviewParams(tone, catalog), [tone, catalog]);
+  const params = mode === "v2" ? activeSpec?.chain : localParams;
+  const liveParams = useMemo(() => applyPreviewVolume(params, volume), [params, volume]);
   const diKey = selectedDi || autoDi.key || "clean";
   const di = PREVIEW_INPUTS.find((i) => i.key === diKey) || PREVIEW_INPUTS[0];
   const autoInput = PREVIEW_INPUTS.find((i) => i.key === autoDi.key);
-  const rebuildKey = `${chainStructureKey(tone)}|${diKey}`;
+  const rebuildKey = `${chainStructureKey(tone)}|${diKey}|${mode}`;
+  const specLoading = mode === "v2" && !activeSpec && !specState.error;
 
   // Yeni üretim / kütüphane seçimi: otomatik DI seçimine geri dön.
   useEffect(() => {
     setSelectedDi(null);
     setError(null);
   }, [selectionKey]);
+
+  useEffect(() => {
+    if (mode !== "v2") return undefined;
+    let cancelled = false;
+    const requestKey = toneKey;
+    setSpecState((current) => ({ ...current, loading: true, error: "" }));
+    const timer = setTimeout(async () => {
+      try {
+        const spec = await post("/api/preview-spec", { tone });
+        if (cancelled || !shouldApplyPreviewSpec(requestKey, toneKeyRef.current)) return;
+        setSpecState({ key: requestKey, spec, error: "", loading: false });
+      } catch (e) {
+        if (cancelled || !shouldApplyPreviewSpec(requestKey, toneKeyRef.current)) return;
+        setSpecState({ key: requestKey, spec: null, error: e?.message || "Önizleme spec'i alınamadı.", loading: false });
+      }
+    }, 75);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [toneKey, mode]);
 
   // Yapısal değişim: eski zinciri kapat; Task 4 davranışı.
   useEffect(() => {
@@ -90,7 +125,7 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
   }, [rebuildKey]);
 
   useEffect(() => {
-    chainRef.current?.update(liveParams);
+    if (liveParams) chainRef.current?.update(liveParams);
   }, [liveParams]);
 
   useEffect(() => {
@@ -129,6 +164,7 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
     setStatus("loading");
     const token = ++tokenRef.current;
     try {
+      if (!sel || !liveParams) throw new Error("Önizleme parametreleri henüz hazır değil.");
       if (!ctxRef.current) ctxRef.current = new AudioContext();
       await ctxRef.current.resume();
       chainRef.current?.dispose();
@@ -191,7 +227,7 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
       return;
     }
     if (status === "idle" && chainRef.current) {
-      chainRef.current.update(liveParams);
+      if (liveParams) chainRef.current.update(liveParams);
       chainRef.current.play();
       setStatus("playing");
       return;
@@ -225,13 +261,17 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
     <section className="tone-preview">
       {head}
       <p className="muted small preview-note">
-        {ampName} yaklaşık <strong>{sel.amp.name}</strong>, {cabName} yaklaşık{" "}
-        <strong>{sel.ir.name}</strong>. Bu zincir MG-101'in motoru değil; efektler yaklaşık.
+        {ampName} yaklaşık <strong>{sel?.amp.name || "yükleniyor…"}</strong>, {cabName} yaklaşık{" "}
+        <strong>{sel?.ir.name || "yükleniyor…"}</strong>. Bu zincir MG-101'in motoru değil; efektler yaklaşık.
       </p>
+      {specState.error && <div className="preview-warn">{specState.error}</div>}
+      {activeSpec?.warnings.map((warning, i) => (
+        <p className="muted small preview-note" key={`${warning.code}-${i}`}>{previewWarningText(warning)}</p>
+      ))}
 
       <div className="preview-controls preview-files">
-        <button type="button" className="btn small primary" onClick={togglePlay} disabled={status === "loading"}>
-          {status === "loading" ? "Yükleniyor…" : status === "playing" ? "Duraklat" : status === "error" ? "Yeniden Dene" : "Başlat"}
+        <button type="button" className="btn small primary" onClick={togglePlay} disabled={status === "loading" || specLoading}>
+          {specLoading ? "Parametreler yükleniyor…" : status === "loading" ? "Yükleniyor…" : status === "playing" ? "Duraklat" : status === "error" ? "Yeniden Dene" : "Başlat"}
         </button>
         <label className="preview-vol">
           <span>Ana ses %{Math.round(volume * 100)}</span>
@@ -310,13 +350,13 @@ export default function TonePreview({ tone, catalog, promptHint, selectionKey, o
         <Meter label="ÇIKIŞ" kind="out" barRef={outBarRef} />
       </div>
 
-      {params.amp.on === false && (
+      {params?.amp.on === false && (
         <p className="muted small preview-note">Amfi kapalı: NAM modeli ve amfi EQ'su devrede değil.</p>
       )}
-      {params.cab.on === false && (
+      {params?.cab.on === false && (
         <p className="muted small preview-note">Kabin kapalı: kabin IR'ı devrede değil.</p>
       )}
-      {params.mod && params.mod.supported === false && (
+      {mode === "v1" && params?.mod && params.mod.supported === false && (
         <p className="muted small preview-note">Bu mod modeli önizlemede desteklenmiyor; sinyal doğrudan geçiyor.</p>
       )}
       <p className="muted small preview-note">

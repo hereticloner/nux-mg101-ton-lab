@@ -15,7 +15,11 @@ from pathlib import Path
 
 import numpy as np
 
+import asset_registry
+import audio_metrics
+import audio_metrics
 import nam_models
+import preview_spec
 import renderer
 
 SR = 48000
@@ -25,251 +29,14 @@ class RenderError(RuntimeError):
     pass
 
 
-# --- Spec -> parametre eşlemesi (chainMap.js portu) ---
-
 def _clamp(v, lo, hi):
     return min(hi, max(lo, v))
 
 
-def _norm(raw, defn):
-    try:
-        n = float(raw)
-    except (TypeError, ValueError):
-        return 0.0
-    lo = (defn or {}).get("min")
-    hi = (defn or {}).get("max")
-    lo = float(lo) if isinstance(lo, (int, float)) else 0.0
-    hi = float(hi) if isinstance(hi, (int, float)) else 100.0
-    if not hi > lo:
-        return 0.0
-    return _clamp((n - lo) / (hi - lo), 0.0, 1.0)
-
-
-def _k(knobs, names, fallback=50, defs=None):
-    for name in names:
-        if knobs.get(name) is not None:
-            return _norm(knobs[name], (defs or {}).get(name))
-    return _norm(fallback, (defs or {}).get(names[0]))
-
-
-def _eq_db(knobs, names, defs, span, invert=False):
-    for name in names:
-        if knobs.get(name) is not None:
-            v = _norm(knobs[name], (defs or {}).get(name))
-            return (0.5 - v if invert else v - 0.5) * span
-    return 0.0
-
-
-def _freq_hz(label):
-    text = str(label or "")
-    try:
-        n = float("".join(ch for ch in text if ch.isdigit() or ch in "."))
-    except ValueError:
-        return float("nan")
-    return n * 1000 if "khz" in text.lower() or "k" in text.lower() else n
-
-
-def _block_def(catalog, bid):
-    return next((b for b in catalog.get("blocks", []) if b.get("id") == bid), None)
-
-
-def _model_def(catalog, bid, model_name):
-    block = _block_def(catalog, bid)
-    models = (block or {}).get("models") or []
-    return next((m for m in models if str(m.get("name")) == str(model_name)), models[0] if models else None)
-
-
-def _param_defs(catalog, bid, model_name):
-    model = _model_def(catalog, bid, model_name)
-    return {p["name"]: p for p in (model or {}).get("params") or []}
-
-
-EFX_PROFILES = {
-    "T SCREAMER": ("tubescreamer", "soft", 6),
-    "BLUES DRIVE": ("blues", "soft", 0),
-    "MORNING DRIVE": ("blues", "soft", 0),
-    "DIST+": ("dist", "hard", 3),
-    "CRUNCH": ("dist", "hard", 3),
-    "DIST UNO": ("dist", "hard", 3),
-    "RED DIST": ("dist", "hard", 3),
-    "MODERN DIST": ("dist", "hard", 3),
-    "MUF DIST": ("fuzz", "fuzz", 0),
-    "RED FUZZ": ("fuzz", "fuzz", 0),
-    "RC BST": ("boost", "soft", 0),
-    "AC BST": ("boost", "soft", 0),
-    "KATANA": ("boost", "soft", 0),
-    "TOUCH WAH": ("unsupported", None, 0),
-}
-
-MOD_TYPES = {
-    "CE-1": "chorus", "CLASSIC CHORUS": "chorus", "ST.CHORUS": "chorus",
-    "CHORUS+": "chorus", "SCH-1": "chorus", "VIBRATO": "vibrato",
-    "DETUNE": "detune", "FLANGE": "flanger", "PH 90": "phaser",
-    "PHASE 100": "phaser", "TREM": "tremolo", "U-VIBE": "rotary",
-    "RTY SPK": "rotary", "HARMONY": "unsupported",
-}
-
-RVB_TYPES = {
-    "ROOM": ("room", 0.4, 1.4),
-    "HALL": ("hall", 1.0, 4.0),
-    "PLATE": ("plate", 0.8, 2.8),
-    "SPRING": ("spring", 0.3, 1.2),
-    "SHIMMER": ("hall", 1.0, 3.5),
-}
-
-
-def _derive_gate(tone, catalog):
-    gate = (tone.get("blocks") or {}).get("gate")
-    if not gate or gate.get("on") is False:
-        return None
-    defs = _param_defs(catalog, "gate", gate.get("model"))
-    knobs = gate.get("knobs") or {}
-    return {
-        "on": True,
-        "sens01": _norm(knobs.get("sens", 50), defs.get("sens")),
-        "decay01": _norm(knobs.get("decay", 30), defs.get("decay")),
-    }
-
+# --- Geriye dönük uyumluluk; tek üretici preview_spec.py ---
 
 def map_chain(tone, catalog):
-    blocks = tone.get("blocks") or {}
-
-    def knobs(bid):
-        return ((blocks.get(bid) or {}).get("knobs") or {})
-
-    amp = blocks.get("amp") or {}
-    cab = blocks.get("cab") or {}
-    sr = blocks.get("sr") or {}
-    amp_defs = _param_defs(catalog, "amp", amp.get("model"))
-    cab_defs = _param_defs(catalog, "cab", cab.get("model"))
-
-    level_db = lambda v: v * 24 - 12  # noqa: E731
-    amp_knobs = knobs("amp")
-    cab_knobs = knobs("cab")
-    amp_gain01 = _k(amp_knobs, ["gain"], 50, amp_defs)
-    amp_level01 = _k(amp_knobs, ["level"], 50, amp_defs)
-
-
-    cmp = None
-    if (blocks.get("cmp") or {}).get("on"):
-        kk = knobs("cmp")
-        defs = _param_defs(catalog, "cmp", (blocks.get("cmp") or {}).get("model"))
-        s = _k(kk, ["sensitivity", "sustain"], 50, defs)
-        cmp = {
-            "on": True,
-            "threshold": -50 + 40 * s,
-            "ratio": 2 + 6 * s,
-            "makeupDb": -6 + 12 * _k(kk, ["output", "level"], 50, defs),
-            "attack": 0.003,
-            "release": 0.25,
-        }
-
-    efx = None
-    if (blocks.get("efx") or {}).get("on"):
-        kk = knobs("efx")
-        defs = _param_defs(catalog, "efx", (blocks.get("efx") or {}).get("model"))
-        profile, curve, mid = EFX_PROFILES.get(
-            str((blocks.get("efx") or {}).get("model") or "").strip().upper(),
-            ("unsupported", None, 0),
-        )
-        efx = {
-            "on": True,
-            "profile": profile,
-            "curve": curve,
-            "midBoostDb": mid,
-            "drive": 1 + 30 * _k(kk, ["distortion", "gain", "drive"], 50, defs),
-            "tone": 600 + 7400 * _k(kk, ["tone"], 50, defs),
-            "level": 0.2 + 0.8 * _k(kk, ["output", "level", "vol"], 50, defs),
-        }
-
-    eq = None
-    if (blocks.get("eq") or {}).get("on"):
-        eq_model = _model_def(catalog, "eq", (blocks.get("eq") or {}).get("model"))
-        eq_defs = {p["name"]: p for p in (eq_model or {}).get("params") or []}
-        bands = []
-        for p in (eq_model or {}).get("params") or []:
-            freq = _freq_hz(p.get("label"))
-            if math.isfinite(freq):
-                bands.append({"freq": freq,
-                              "gain": (_k(knobs("eq"), [p["name"]], 50, eq_defs) - 0.5) * 24})
-        eq = {"on": True, "bands": bands}
-
-    mod = None
-    if (blocks.get("mod") or {}).get("on"):
-        kk = knobs("mod")
-        defs = _param_defs(catalog, "mod", (blocks.get("mod") or {}).get("model"))
-        mtype = MOD_TYPES.get(str((blocks.get("mod") or {}).get("model") or "").strip().upper(), "chorus")
-        mod = {
-            "on": True,
-            "type": mtype,
-            "supported": mtype != "unsupported",
-            "rate": 0.1 + 8 * _k(kk, ["rate", "speed"], 50, defs),
-            "depth": _k(kk, ["depth"], 50, defs),
-            "mix": _k(kk, ["inten", "mix", "balance"], 50, defs),
-        }
-
-    dly = None
-    if (blocks.get("dly") or {}).get("on"):
-        kk = knobs("dly")
-        defs = _param_defs(catalog, "dly", (blocks.get("dly") or {}).get("model"))
-        bpm = _clamp(float(tone.get("bpm") or 120), 40, 300)
-        t01 = _k(kk, ["time", "rate", "d_time"], 50, defs)
-        dly = {
-            "on": True,
-            "time": _clamp((60 / bpm) * (0.125 + 1.375 * t01), 0.03, 1.2),
-            "feedback": 0.85 * _k(kk, ["repeat", "f_back", "repeats"], 50, defs),
-            "mix": 0.5 * _k(kk, ["level", "mix", "echo", "inten", "d_level"], 50, defs),
-            "tone": 2000 + 6000 * _k(kk, ["tone"], 50, defs),
-        }
-
-    rvb = None
-    if (blocks.get("rvb") or {}).get("on"):
-        kk = knobs("rvb")
-        defs = _param_defs(catalog, "rvb", (blocks.get("rvb") or {}).get("model"))
-        rtype, base, span = RVB_TYPES.get(
-            str((blocks.get("rvb") or {}).get("model") or "").strip().upper(),
-            RVB_TYPES["ROOM"],
-        )
-        rvb = {
-            "on": True,
-            "type": rtype,
-            "decay": base + span * _k(kk, ["decay"], 50, defs),
-            "tone": 1000 + 9000 * _k(kk, ["tone"], 50, defs),
-            "mix": 0.8 * _k(kk, ["level", "mix"], 50, defs),
-        }
-
-    return {
-        "amp": {
-            "model": amp.get("model"),
-            "on": amp.get("on") is not False,
-            "inputGainDb": -10 + 20 * amp_gain01,
-            "levelDb": level_db(amp_level01),
-            "eq": {
-                "bassDb": _eq_db(amp_knobs, ["bass"], amp_defs, 12),
-                "middleDb": _eq_db(amp_knobs, ["middle", "mid"], amp_defs, 12),
-                "trebleDb": _eq_db(amp_knobs, ["treb", "treble"], amp_defs, 12),
-                "presenceDb": _eq_db(amp_knobs, ["pres", "presence"], amp_defs, 10),
-                "brightDb": _eq_db(amp_knobs, ["bright"], amp_defs, 6),
-                "cutDb": _eq_db(amp_knobs, ["cut"], amp_defs, 8, invert=True),
-                "toneDb": _eq_db(amp_knobs, ["tone"], amp_defs, 12),
-            },
-        },
-        "cab": {
-            "model": cab.get("model"),
-            "on": cab.get("on") is not False,
-            "levelDb": level_db(_k(cab_knobs, ["level"], 50, cab_defs)),
-            "lowCutHz": 20 * 50 ** _k(cab_knobs, ["low_cut"], 50, cab_defs),
-            "highCutHz": 5000 * 4 ** _k(cab_knobs, ["high_cut"], 50, cab_defs),
-        },
-        "master": 0.8 * _k(knobs("sr"), ["patch_level"], 75),
-        "cmp": cmp,
-        "efx": efx,
-        "eq": eq,
-        "mod": mod,
-        "dly": dly,
-        "rvb": rvb,
-        "gate": _derive_gate(tone, catalog),
-    }
+    return preview_spec.map_chain(tone, catalog)
 
 
 # --- Ses yardımcıları ---
@@ -387,6 +154,15 @@ def _ir_gain_comp_db(ir_path: Path) -> float:
     return _clamp(-db, -12.0, 12.0)
 
 
+def _convolution_raw_makeup_db(ir_path: Path) -> float:
+    x = _decode48(ir_path)
+    sum_squared = float(np.sum(x * x))
+    if sum_squared < 1e-8:
+        return 0.0
+    # JUCE dosya IR'ını 0.125/sqrt(sum(x²)) ile normalize eder; ham IR seviyesini geri al.
+    return 20 * math.log10(math.sqrt(sum_squared) / 0.125)
+
+
 def _mono_wav48(src: Path, workdir: Path) -> Path:
     h = hashlib.sha256(str(src).encode()).hexdigest()[:12]
     out = Path(workdir) / f"ir-{h}.wav"
@@ -442,6 +218,10 @@ def _run_board(plugins, x: np.ndarray):
     return np.asarray(y[0], dtype=np.float64)
 
 
+def _levels(x: np.ndarray) -> dict:
+    return {"rms_db": round(audio_metrics.rms_db(x), 1), "peak_db": round(audio_metrics.peak_db(x), 1)}
+
+
 def _demo_dir() -> Path:
     here = Path(__file__).resolve().parent
     for c in (here / "static" / "preview", here.parent / "frontend" / "public" / "preview"):
@@ -450,27 +230,8 @@ def _demo_dir() -> Path:
     return here / "static" / "preview"
 
 
-CAB_IR_FILES = {"mesa": "mesa.ir", "celestion": "celestion.ir", "eminence": "eminence.ir", "ampeg": "ampeg.ir"}
-CAB_KEYS = {
-    "JAZZ 212": "celestion", "BLACK 112": "eminence", "TWEED 410": "eminence",
-    "TWEED 112": "eminence", "TWIN 212": "eminence", "CUSTOM 412": "celestion",
-    "CALI 112": "mesa", "BLUE 112": "celestion", "BLUE 212": "celestion",
-    "GREEN 412": "celestion", "G12L 412": "celestion", "T75 412": "celestion",
-    "V30 412": "mesa", "SLO 412": "mesa", "HBE 412": "mesa", "RECT 412": "mesa",
-    "BOTM 412": "mesa", "VIBRO 212": "eminence", "EVL 112": "eminence",
-    "BUTQ 212": "eminence", "SUPER 212": "eminence", "BRIT 212": "celestion",
-    "DC 212": "celestion", "G12M 412": "celestion", "UBER 412": "mesa",
-    "YK 412": "mesa", "COLLECTION": "mesa",
-}
-
-
-def _resolve_ir(cab_name: str, workdir: Path) -> Path:
-    key = CAB_KEYS.get(str(cab_name or "").strip().upper(), "mesa")
-    fname = CAB_IR_FILES[key]
-    override = nam_models.models_dir() / "irs" / fname
-    if override.exists():
-        return override
-    return _mono_wav48(_demo_dir() / "irs" / fname, workdir)
+def _resolve_ir(cab_asset: dict, workdir: Path) -> Path:
+    return _mono_wav48(cab_asset["path"], workdir)
 
 
 def _resolve_reverb_ir(rtype: str, workdir: Path) -> Path:
@@ -481,6 +242,10 @@ def _resolve_reverb_ir(rtype: str, workdir: Path) -> Path:
     return _mono_wav48(src, workdir)
 
 
+def _levels(x: np.ndarray) -> dict:
+    return {"rms_db": round(audio_metrics.rms_db(x), 1), "peak_db": round(audio_metrics.peak_db(x), 1)}
+
+
 def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     import pedalboard as pb
     from pedalboard.io import AudioFile
@@ -488,7 +253,9 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     params = map_chain(spec, renderer.catalog_payload())
+    assets = asset_registry.resolve_assets(spec)
     x = _decode48(di_path)
+    stages = {"di": _levels(x)}
     if params.get("gate"):
         x = _soft_gate(x, params["gate"])
 
@@ -519,10 +286,12 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
 
     # Amfi (NAM, Node WASM)
     cab_baked = False
+    stages["nam_input"] = _levels(x)
     if params["amp"]["on"]:
-        model_path = nam_models.resolve_capture(params["amp"].get("model") or "")
-        cab_baked = "cab" in nam_models.capture_gear_type(model_path)
+        model_path = assets["amp"]["path"]
+        cab_baked = "cab" in assets["amp"]["gear_type"]
         x = _run_nam(x, model_path, workdir)
+    stages["nam_output"] = _levels(x)
 
     # Pedalboard seg3: amfi seviyesi + kabin + EQ'lar + pedalboard modlari
     seg3 = []
@@ -530,8 +299,8 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
         seg3.append(_plugin(pb, "Gain", gain_db=float(params["amp"]["levelDb"])))
     cab = params["cab"]
     if cab.get("on") and not cab_baked:
-        ir_path = _resolve_ir(cab.get("model") or "", workdir)
-        comp_db = _ir_gain_comp_db(ir_path)
+        ir_path = _resolve_ir(assets["cab"], workdir)
+        comp_db = _convolution_raw_makeup_db(ir_path) + _ir_gain_comp_db(ir_path)
         seg3.append(_plugin(pb, "HighpassFilter", cutoff_frequency_hz=float(cab["lowCutHz"])))
         seg3.append(pb.Convolution(str(ir_path), 1.0))
         seg3.append(_plugin(pb, "Gain", gain_db=float(comp_db + cab["levelDb"])))
@@ -578,7 +347,7 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
         ir_path = _resolve_reverb_ir(rvb["type"], workdir)
         wet = float(rvb["mix"])
         dry_db = 20 * math.log10(max(1e-4, 1.0 - wet * 0.5))
-        wet_db = 20 * math.log10(max(1e-4, wet))
+        wet_db = _convolution_raw_makeup_db(ir_path) + 20 * math.log10(max(1e-4, wet))
         wet_chain = pb.Pedalboard([
             pb.Convolution(str(ir_path), 1.0),
             _plugin(pb, "Gain", gain_db=float(wet_db)),
@@ -593,12 +362,14 @@ def render_wav(spec: dict, di_path, out_path, workdir) -> dict:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with AudioFile(str(out_path), "w", SR, 1) as f:
         f.write(y[None, :].astype(np.float32))
-    peak = float(np.max(np.abs(y))) if y.size else 0.0
-    rms = float(np.sqrt(np.mean(y.astype(np.float64) ** 2))) if y.size else 0.0
+    stages["master"] = _levels(y)
     return {
         "duration_sec": round(len(y) / SR, 3),
-        "peak_db": round(20 * math.log10(max(peak, 1e-12)), 1),
-        "rms_db": round(20 * math.log10(max(rms, 1e-12)), 1),
+        "peak_db": stages["master"]["peak_db"],
+        "rms_db": stages["master"]["rms_db"],
         "cab_baked": cab_baked,
         "reverb_mode": reverb_mode,
+        "stages": stages,
+        "spec_version": preview_spec.PREVIEW_SPEC_VERSION,
+        "asset_hashes": {kind: asset["sha256"] for kind, asset in assets.items()},
     }

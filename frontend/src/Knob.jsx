@@ -1,6 +1,18 @@
 import React from "react";
 
-export default function Knob({ label, value, min = 0, max = 100, onChange, disabled = false }) {
+export default function Knob({ label, value, min = 0, max = 100, onChange, disabled = false, defaultValue }) {
+  const [editing, setEditing] = React.useState(null);
+
+  function commitEdit() {
+    if (editing === null) return;
+    const n = Math.round(Number(editing));
+    setEditing(null);
+    if (Number.isFinite(n)) onChange(clamp(n, safeMin, safeMax));
+  }
+
+  function resetDefault() {
+    if (!disabled && defaultValue !== undefined) onChange(defaultValue);
+  }
   const safeMin = Number.isFinite(min) ? min : 0;
   const safeMax = Number.isFinite(max) ? max : 100;
   const v = clamp(Number(value ?? safeMin), safeMin, safeMax);
@@ -20,8 +32,8 @@ export default function Knob({ label, value, min = 0, max = 100, onChange, disab
   const arcVal = describeArc(cx, cy, r, -135, angle);
 
   return (
-    <label className={`knob ${disabled ? "knob-disabled" : ""}`}>
-      <div className="knob-dial">
+    <label className={`knob ${disabled ? "knob-disabled" : ""}`} title="Çift tık: varsayılan değere dön">
+      <div className="knob-dial" onDoubleClick={resetDefault}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
           <path d={arc} fill="none" stroke="var(--line)" strokeWidth="2" strokeLinecap="round" />
           <path d={arcVal} fill="none" stroke="var(--accent)" strokeWidth="2" strokeLinecap="round" />
@@ -41,7 +53,24 @@ export default function Knob({ label, value, min = 0, max = 100, onChange, disab
           aria-label={label}
         />
       </div>
-      <span className="knob-value">{v}</span>
+      <input
+        className="knob-value knob-value-input mono"
+        type="text"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        value={editing !== null ? editing : String(v)}
+        disabled={disabled}
+        aria-label={`${label} değeri`}
+        title="Değer yazmak için tıkla, Enter ile onayla"
+        onFocus={(e) => { setEditing(String(v)); e.target.select(); }}
+        onChange={(e) => setEditing(e.target.value.replace(/[^0-9-]/g, ""))}
+        onBlur={commitEdit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") setEditing(null);
+        }}
+        onDoubleClick={(e) => e.stopPropagation()}
+      />
       <span className="knob-label" title={label}>{label}</span>
     </label>
   );

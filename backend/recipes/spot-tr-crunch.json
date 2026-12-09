@@ -1,0 +1,81 @@
+{
+  "name": "TR CRUNCH",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "turkce-rock",
+      "crunch"
+    ],
+    "source": "Türkçe rock crunch ritim — Şebnem Ferah, Son Feci Bisiklet"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 55,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": false
+    },
+    "efx": {
+      "on": true,
+      "model": "T SCREAMER",
+      "knobs": {
+        "drive": 18,
+        "tone": 55,
+        "level": 70
+      }
+    },
+    "amp": {
+      "on": true,
+      "model": "BRIT BLUES",
+      "knobs": {
+        "gain": 55,
+        "pres": 50,
+        "level": 70,
+        "bass": 55,
+        "middle": 62,
+        "treb": 60
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": false
+    },
+    "dly": {
+      "on": false
+    },
+    "rvb": {
+      "on": true,
+      "model": "ROOM",
+      "knobs": {
+        "decay": 20,
+        "tone": 50,
+        "level": 12
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "BRIT 212",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

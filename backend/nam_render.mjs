@@ -12,6 +12,7 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const pkgCandidates = [
   join(scriptDir, "nam-engine", "node_modules", "neural-amp-modeler-wasm"),
   join(scriptDir, "node_modules", "neural-amp-modeler-wasm"),
+  join(scriptDir, "..", "frontend", "node_modules", "neural-amp-modeler-wasm"),
   "/app/nam-engine/node_modules/neural-amp-modeler-wasm",
 ];
 const pkgDir = pkgCandidates.find((p) => existsSync(join(p, "dist", "engine", "nam-engine.wasm")));

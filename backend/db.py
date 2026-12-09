@@ -42,7 +42,8 @@ def init_db() -> None:
                 spec_json TEXT,
                 created_at TEXT,
                 updated_at TEXT,
-                favorite INTEGER DEFAULT 0
+                favorite INTEGER DEFAULT 0,
+                auditioned INTEGER DEFAULT 0
             );
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
@@ -50,6 +51,11 @@ def init_db() -> None:
             );
             """
         )
+        # migration: columns added after first release (existing DBs)
+        cols = {row[1] for row in conn.execute("PRAGMA table_info(tones)")}
+        if "auditioned" not in cols:
+            conn.execute("ALTER TABLE tones ADD COLUMN auditioned INTEGER DEFAULT 0")
+            conn.commit()
         # defaults
         defaults = {
             "render_mode": "factory",
@@ -62,9 +68,21 @@ def init_db() -> None:
                 (key, value),
             )
         conn.commit()
-        # seed recipes on first run only; deleting all tones must not re-seed
-        seeded = conn.execute("SELECT value FROM settings WHERE key = 'seeded'").fetchone()
-        if seeded is None:
+        # Sürümlü tarif tohumlama: seeded bayrağı v1 sayılır; seed_version
+        # yoksa ve seeded varsa v1 kabul edilir. v<2'de eksik tarifler
+        # INSERT OR IGNORE ile eklenir (mevcut/kullanıcı tonları korunur).
+        version_row = conn.execute("SELECT value FROM settings WHERE key = 'seed_version'").fetchone()
+        seeded_row = conn.execute("SELECT value FROM settings WHERE key = 'seeded'").fetchone()
+        if version_row is not None:
+            try:
+                seed_version = int(version_row["value"])
+            except (TypeError, ValueError):
+                seed_version = 0
+        elif seeded_row is not None:
+            seed_version = 1
+        else:
+            seed_version = 0
+        if seed_version < 2:
             for recipe in recipes.load_recipes():
                 if "test" in recipe["id"]:
                     continue
@@ -73,6 +91,7 @@ def init_db() -> None:
                     (recipe["id"], recipe["name"], json.dumps(recipe["tone"]), _now(), _now()),
                 )
             conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('seeded', '1')")
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('seed_version', '2')")
             conn.commit()
     finally:
         conn.close()
@@ -93,7 +112,7 @@ def list_tones() -> list[dict]:
     conn = _conn()
     try:
         rows = conn.execute(
-            "SELECT id, name, spec_json, created_at, updated_at, favorite FROM tones ORDER BY created_at DESC"
+            "SELECT id, name, spec_json, created_at, updated_at, favorite, auditioned FROM tones ORDER BY created_at DESC"
         ).fetchall()
         out = []
         for r in rows:
@@ -105,6 +124,7 @@ def list_tones() -> list[dict]:
                     "created_at": r["created_at"],
                     "updated_at": r["updated_at"],
                     "favorite": bool(r["favorite"]),
+                    "auditioned": bool(r["auditioned"]),
                 }
             )
         return out
@@ -117,7 +137,7 @@ def get_tone(tone_id: str) -> dict | None:
     conn = _conn()
     try:
         r = conn.execute(
-            "SELECT id, name, spec_json, created_at, updated_at, favorite FROM tones WHERE id = ?",
+            "SELECT id, name, spec_json, created_at, updated_at, favorite, auditioned FROM tones WHERE id = ?",
             (tone_id,),
         ).fetchone()
         if r is None:
@@ -129,6 +149,7 @@ def get_tone(tone_id: str) -> dict | None:
             "created_at": r["created_at"],
             "updated_at": r["updated_at"],
             "favorite": bool(r["favorite"]),
+            "auditioned": bool(r["auditioned"]),
         }
     finally:
         conn.close()
@@ -142,7 +163,7 @@ def create_tone(tone: dict) -> dict:
     conn = _conn()
     try:
         conn.execute(
-            "INSERT INTO tones(id, name, spec_json, created_at, updated_at, favorite) VALUES (?,?,?,?,?,0)",
+            "INSERT INTO tones(id, name, spec_json, created_at, updated_at, favorite, auditioned) VALUES (?,?,?,?,?,0,0)",
             (tid, name, json.dumps(tone), now, now),
         )
         conn.commit()
@@ -163,6 +184,31 @@ def update_tone(tone_id: str, tone: dict) -> dict | None:
         conn.execute(
             "UPDATE tones SET name=?, spec_json=?, updated_at=? WHERE id=?",
             (name, json.dumps(tone), now, tone_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return get_tone(tone_id)
+
+
+def set_tone_flags(tone_id: str, favorite=None, auditioned=None) -> dict | None:
+    existing = get_tone(tone_id)
+    if existing is None:
+        return None
+    sets, params = [], []
+    if favorite is not None:
+        sets.append("favorite=?")
+        params.append(1 if favorite else 0)
+    if auditioned is not None:
+        sets.append("auditioned=?")
+        params.append(1 if auditioned else 0)
+    if not sets:
+        return existing
+    conn = _conn()
+    try:
+        conn.execute(
+            f"UPDATE tones SET {', '.join(sets)}, updated_at=? WHERE id=?",
+            (*params, _now(), tone_id),
         )
         conn.commit()
     finally:

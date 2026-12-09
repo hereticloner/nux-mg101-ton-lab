@@ -1,0 +1,79 @@
+{
+  "name": "POSTROCK SWELL",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "post-rock",
+      "ambient"
+    ],
+    "source": "post-rock gitar playlisti — swell/ambient doku"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 35,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": false
+    },
+    "efx": {
+      "on": false
+    },
+    "amp": {
+      "on": true,
+      "model": "DELUXE RVB",
+      "knobs": {
+        "gain": 45,
+        "level": 70,
+        "bass": 50,
+        "middle": 55,
+        "treb": 55
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": false
+    },
+    "dly": {
+      "on": true,
+      "model": "ANALOG DELAY",
+      "knobs": {
+        "rate": 35,
+        "echo": 40,
+        "inten": 25
+      }
+    },
+    "rvb": {
+      "on": true,
+      "model": "PLATE",
+      "knobs": {
+        "decay": 45,
+        "level": 30
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "TWIN 212",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

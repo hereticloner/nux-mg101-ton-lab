@@ -46,17 +46,25 @@ export default function BlockPanel({ id, label, def, block, onToggle, onModel, o
         <label className="field panel-model">
           <span className="field-label mono">MODEL</span>
           {models.length > 0 ? (
-            <select
-              className="input select"
-              value={currentModel ? currentModel.name : (currentModelName ?? "")}
-              onChange={(e) => onModel(e.target.value)}
-              disabled={bypassed}
-              aria-label={`${label} model`}
-            >
-              {models.map((m) => (
-                <option key={m.id ?? m.name} value={m.name}>{m.name}</option>
-              ))}
-            </select>
+            <>
+              <input
+                className="input model-input"
+                list={`models-${id}`}
+                value={currentModel ? currentModel.name : (currentModelName ?? "")}
+                onChange={(e) => {
+                  const m = models.find((x) => x.name === e.target.value);
+                  if (m) onModel(m.name);
+                }}
+                disabled={bypassed}
+                placeholder="Model ara…"
+                aria-label={`${label} model`}
+              />
+              <datalist id={`models-${id}`}>
+                {models.map((m) => (
+                  <option key={m.id ?? m.name} value={m.name} />
+                ))}
+              </datalist>
+            </>
           ) : (
             <div className="muted small mono">Model yok</div>
           )}
@@ -93,6 +101,7 @@ export default function BlockPanel({ id, label, def, block, onToggle, onModel, o
               <Knob
                 key={p.name}
                 label={p.label || p.name}
+                defaultValue={p.values?.length ? p.values[0].value : Math.round(((p.min ?? 0) + (p.max ?? 100)) / 2)}
                 value={val}
                 min={Number.isFinite(p.min) ? p.min : 0}
                 max={Number.isFinite(p.max) ? p.max : 100}

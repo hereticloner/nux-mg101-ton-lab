@@ -43,6 +43,16 @@ def _tone():
     return recipes.fallback_tone("metal")
 
 
+def test_preview_spec_endpoint_returns_canonical_contract(client):
+    r = client.post("/api/preview-spec", json={"tone": _tone()}, auth=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["version"] == "preview-v1"
+    assert body["chain"]["amp"]["model"]
+    assert body["assets"]["amp"]["url"].startswith("/preview/models/")
+    assert isinstance(body["warnings"], list)
+
+
 def test_render_job_completes_and_audio_serves(client, stub_render):
     r = client.post("/api/render-audio", json={"tone": _tone(), "di_key": "clean"}, auth=AUTH)
     assert r.status_code == 202
@@ -63,6 +73,25 @@ def test_render_cache_hit_skips_second_render(client, stub_render):
     assert body2["status"] == "done"
     assert body2["result"].get("cached") is True
     assert stub_render["n"] == 1
+
+
+def test_render_cache_key_includes_spec_and_asset_hash(client, stub_render, monkeypatch):
+    original = appmod.preview_spec.build_preview_spec
+    calls = {"n": 0}
+
+    def changed_asset(tone, catalog):
+        calls["n"] += 1
+        spec = original(tone, catalog)
+        spec["assets"]["amp"]["sha256"] = ("a" if calls["n"] == 1 else "b") * 64
+        return spec
+
+    monkeypatch.setattr(appmod.preview_spec, "build_preview_spec", changed_asset)
+    for _ in range(2):
+        response = client.post("/api/render-audio", json={"tone": _tone(), "di_key": "crunch"}, auth=AUTH)
+        assert response.status_code == 202
+        body = client.get(f"/api/jobs/{response.json()['job_id']}", auth=AUTH).json()
+        assert body["status"] == "done"
+    assert stub_render["n"] == 2
 
 
 def test_render_invalid_tone_400(client, stub_render):

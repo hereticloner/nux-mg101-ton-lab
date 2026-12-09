@@ -106,6 +106,7 @@ function normalizeTone(tone, catalog) {
     name: String(tone.name || base.name).slice(0, 16).toUpperCase(),
     bpm: Number(tone.bpm) || base.bpm,
     blocks: { ...base.blocks },
+    _meta: tone._meta && typeof tone._meta === "object" ? tone._meta : undefined,
   };
   const src = tone.blocks || {};
   const byId = Object.fromEntries((catalog?.blocks || []).map((b) => [b.id, b]));
@@ -171,6 +172,24 @@ export default function App() {
   const [analyzeElapsed, setAnalyzeElapsed] = useState(0);
   const [analyzeSummary, setAnalyzeSummary] = useState(null);
   const [analyzeWarning, setAnalyzeWarning] = useState("");
+  const [tmGear, setTmGear] = useState(() => {
+    const fallback = { model: "", type: "generic", pickups: "", position: "bridge" };
+    try {
+      const saved = JSON.parse(localStorage.getItem("mg101.gearProfile"));
+      if (saved && typeof saved === "object") return { ...fallback, ...saved };
+    } catch {
+      /* localStorage yoksa varsayılan profil */
+    }
+    return fallback;
+  });
+  const [tmSong, setTmSong] = useState("");
+  const [tmArtist, setTmArtist] = useState("");
+  const [tmPart, setTmPart] = useState("rhythm");
+  const [tmToneType, setTmToneType] = useState("auto");
+  const [tmBusy, setTmBusy] = useState(false);
+  const [tmResult, setTmResult] = useState(null);
+  const [tmSongs, setTmSongs] = useState([]);
+  const [libFilter, setLibFilter] = useState("all");
   const [waveJobId, setWaveJobId] = useState(null);
   const [peaksData, setPeaksData] = useState(null);
   const [waveView, setWaveView] = useState(null);
@@ -190,6 +209,20 @@ export default function App() {
     const iv = setInterval(() => setAnalyzeElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
     return () => clearInterval(iv);
   }, [analyzeBusy]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("mg101.gearProfile", JSON.stringify(tmGear));
+    } catch {
+      /* kayıt başarısızsa profil bu oturumda yaşar */
+    }
+  }, [tmGear]);
+
+  useEffect(() => {
+    get("/api/song-library")
+      .then((r) => setTmSongs(r.songs || []))
+      .catch(() => setTmSongs([]));
+  }, []);
   const [tone, setTone] = useState(() => clone(FALLBACK_TONE));
   const [loading, setLoading] = useState(true);
   const [genLoading, setGenLoading] = useState(false);
@@ -204,9 +237,33 @@ export default function App() {
   const [selectedBlock, setSelectedBlock] = useState("amp");
   const [lastPrompt, setLastPrompt] = useState("");
   const [generationId, setGenerationId] = useState(0);
+  const [undoStack, setUndoStack] = useState([]);
+  const [libQuery, setLibQuery] = useState("");
+  const [libSort, setLibSort] = useState("new");
+  const [libFavOnly, setLibFavOnly] = useState(false);
+  const [toneB, setToneB] = useState(null);
   const fileRef = useRef(null);
+  const patchImportRef = useRef(null);
+  const jsonImportRef = useRef(null);
 
   const blockMap = useMemo(() => Object.fromEntries((catalog?.blocks || []).map((b) => [b.id, b])), [catalog]);
+
+  const filteredTones = useMemo(() => {
+    const q = libQuery.trim().toLowerCase();
+    let out = tones.filter((t) => {
+      if (libFavOnly && !t.favorite) return false;
+      if (libFilter === "spotify" && !((t._meta || t.tone?._meta)?.tags || []).includes("spotify")) return false;
+      if (!q) return true;
+      return `${t.name || ""} ${t.amp || ""}`.toLowerCase().includes(q);
+    });
+    out = [...out].sort((a, b) => {
+      if (libSort === "name") return String(a.name || "").localeCompare(String(b.name || ""), "tr");
+      const da = new Date(a.updated_at || a.created_at || 0).getTime() || 0;
+      const db = new Date(b.updated_at || b.created_at || 0).getTime() || 0;
+      return libSort === "old" ? da - db : db - da;
+    });
+    return out;
+  }, [tones, libQuery, libSort, libFavOnly, libFilter]);
 
   function toast(message, kind = "info") {
     const id = Date.now() + Math.random();
@@ -290,6 +347,61 @@ export default function App() {
     });
   }
 
+  function pushUndo(prevTone) {
+    setUndoStack((s) => [...s.slice(-9), clone(prevTone)]);
+  }
+
+  const actionsRef = useRef({});
+  actionsRef.current = {
+    save: () => { if (!saving) handleSave(); },
+    render: () => { if (!rendering) handleRender(); },
+    undo: () => handleUndo(),
+  };
+
+  useEffect(() => {
+    function onKeyDown(e) {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const key = e.key.toLowerCase();
+      const target = e.target;
+      const typing = target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (key === "s") {
+        e.preventDefault();
+        actionsRef.current.save?.();
+      } else if (key === "enter") {
+        e.preventDefault();
+        actionsRef.current.render?.();
+      } else if (key === "z" && !e.shiftKey && !typing) {
+        e.preventDefault();
+        actionsRef.current.undo?.();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function swapAB() {
+    if (!toneB) {
+      setToneB(clone(tone));
+      toast(`B slotuna saklandı: "${tone.name}" — A/B Değiştir ile karşılaştır`, "info");
+      return;
+    }
+    pushUndo(tone);
+    const a = tone;
+    setTone(toneB);
+    setToneB(a);
+    setGenerationId((n) => n + 1);
+    toast(`Aktif: "${toneB.name}"`, "info");
+  }
+
+  function handleUndo() {
+    if (!undoStack.length) return;
+    setTone(undoStack[undoStack.length - 1]);
+    setUndoStack(undoStack.slice(0, -1));
+    setGenerationId((n) => n + 1);
+    toast("Önceki ton geri geldi", "info");
+  }
+
   async function handleGenerate(overridePrompt) {
     const p = (overridePrompt ?? prompt).trim();
     const yt = youtubeUrl.trim();
@@ -304,6 +416,7 @@ export default function App() {
       };
       const res = await post("/api/generate", body);
       const nextTone = normalizeTone(res.tone, catalog);
+      pushUndo(tone);
       setTone(nextTone);
       setYoutubeInfo(res.youtube || null);
       setLastPrompt(p || String(res.youtube?.title || ""));
@@ -342,6 +455,7 @@ export default function App() {
       toast(result.warning, "warn");
     }
     if (result.tone) {
+      pushUndo(tone);
       setTone(normalizeTone(result.tone, catalog));
       setPreviewOpen(true);
       setGenerationId((n) => n + 1);
@@ -417,6 +531,36 @@ export default function App() {
       setAnalyzeBusy(false);
       setAnalyzeStage("");
     }
+  }
+
+  async function handleToneMatch() {
+    if (!tmSong.trim()) {
+      toast("Önce şarkı adı yaz ya da popüler şarkılardan seç.", "warn");
+      return;
+    }
+    setTmBusy(true);
+    try {
+      const res = await post("/api/tone-match", {
+        song: tmSong.trim(),
+        artist: tmArtist.trim(),
+        part: tmPart,
+        tone_type: tmToneType,
+        gear: { guitar: tmGear, processor: "NUX MG-101" },
+      });
+      setTmResult(res);
+      if (res.warning) toast(res.warning, "warn");
+    } catch (e) {
+      toast(`Tone Match başarısız: ${e.message}`, "error");
+    } finally {
+      setTmBusy(false);
+    }
+  }
+
+  function tmApplyToEditor() {
+    if (!tmResult?.tone) return;
+    setTone(normalizeTone(tmResult.tone, catalog));
+    setGenerationId((n) => n + 1);
+    toast("Ton editöre yüklendi", "success");
   }
 
   const waveDur = peaksData?.duration_sec || 0;
@@ -533,17 +677,19 @@ export default function App() {
   }
 
   function handleReset() {
+    pushUndo(tone);
     setTone(buildBlankTone(catalog));
     setLastPrompt("");
     setGenerationId((n) => n + 1);
     setLastBytes(null);
-    toast("Sıfırlandı", "info");
+    toast("Sıfırlandı — Geri Al ile dönebilirsin", "info");
   }
 
   async function openTone(item) {
     setBusyToneId(item.id);
     try {
       const full = await get(`/api/tones/${item.id}`);
+      pushUndo(tone);
       setTone(normalizeTone(full.tone, catalog));
       setSelectedToneId(item.id);
       setLastPrompt("");
@@ -562,6 +708,7 @@ export default function App() {
     try {
       const full = await get(`/api/tones/${item.id}`);
       const nextTone = normalizeTone(full.tone, catalog);
+      pushUndo(tone);
       setTone(nextTone);
       setSelectedToneId(item.id);
       const res = await fetch("/api/render", {
@@ -606,6 +753,90 @@ export default function App() {
     } finally {
       setBusyToneId(null);
     }
+  }
+
+  async function toggleToneFlag(item, patch) {
+    setBusyToneId(item.id);
+    try {
+      await put(`/api/tones/${item.id}`, patch);
+      await refreshTones();
+    } catch (e) {
+      toast(`Güncellenemedi: ${e.message}`, "error");
+    } finally {
+      setBusyToneId(null);
+    }
+  }
+
+  async function duplicateToneItem(item) {
+    setBusyToneId(item.id);
+    try {
+      const full = await get(`/api/tones/${item.id}`);
+      const copy = { ...full.tone, name: `${full.tone?.name || "TON"} KOPYA`.slice(0, 16) };
+      await post("/api/tones", { tone: copy });
+      toast(`"${copy.name}" oluşturuldu`, "success");
+      await refreshTones();
+    } catch (e) {
+      toast(`Çoğaltılamadı: ${e.message}`, "error");
+    } finally {
+      setBusyToneId(null);
+    }
+  }
+
+  function loadImportedTone(nextTone, label) {
+    pushUndo(tone);
+    setTone(normalizeTone(nextTone, catalog));
+    setSelectedToneId(null);
+    setLastPrompt("");
+    setGenerationId((n) => n + 1);
+    setPreviewOpen(true);
+    toast(`${label} editöre yüklendi — Geri Al ile dönebilirsin`, "success");
+  }
+
+  async function importPatchFile(file) {
+    if (!file) return;
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/import-patch", { method: "POST", body: fd });
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try { const d = await res.json(); msg = d.detail || d.message || msg; } catch {}
+        throw new Error(msg);
+      }
+      const data = await res.json();
+      loadImportedTone(data.tone, `"${data.tone?.name || file.name}"`);
+    } catch (e) {
+      toast(`Patch yüklenemedi: ${e.message}`, "error");
+    } finally {
+      if (patchImportRef.current) patchImportRef.current.value = "";
+    }
+  }
+
+  async function importJsonFile(file) {
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const nextTone = parsed?.tone || parsed;
+      if (!nextTone || typeof nextTone !== "object" || !nextTone.blocks) throw new Error("Geçerli bir ton JSON'u değil (blocks eksik).");
+      loadImportedTone(nextTone, `"${nextTone.name || file.name}"`);
+    } catch (e) {
+      toast(`JSON yüklenemedi: ${e.message}`, "error");
+    } finally {
+      if (jsonImportRef.current) jsonImportRef.current.value = "";
+    }
+  }
+
+  function exportJson() {
+    const blob = new Blob([JSON.stringify({ tone }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${(tone.name || "tone").replace(/[^A-Za-z0-9_-]+/g, "_")}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toast("JSON indirildi", "success");
   }
 
   async function saveSettings(patch) {
@@ -658,6 +889,11 @@ export default function App() {
     }
   }
 
+  const visibleTones =
+    libFilter === "spotify"
+      ? tones.filter((t) => ((t._meta || t.tone?._meta)?.tags || []).includes("spotify"))
+      : tones;
+
   return (
     <div className="app">
       <header className="topbar">
@@ -707,6 +943,14 @@ export default function App() {
                     <button className="btn primary" onClick={() => handleGenerate()} disabled={genLoading}>
                       {genLoading ? <><span className="spinner" /> Üretiliyor...</> : "Tone Üret"}
                     </button>
+                    <button className="btn ghost small" type="button" onClick={() => patchImportRef.current?.click()}>
+                      .mg101patch Yükle
+                    </button>
+                    <button className="btn ghost small" type="button" onClick={() => jsonImportRef.current?.click()}>
+                      JSON Yükle
+                    </button>
+                    <input ref={patchImportRef} type="file" accept=".mg101patch,application/octet-stream" className="file-input" hidden onChange={(e) => importPatchFile(e.target.files?.[0])} />
+                    <input ref={jsonImportRef} type="file" accept=".json,application/json" className="file-input" hidden onChange={(e) => importJsonFile(e.target.files?.[0])} />
                     <div className="prompt-meta mono small muted">
                       {health?.llm ? `LLM hazır · ${settings?.llm_model || health?.model || ""}` : "Manuel mod · hazır tarif"}
                     </div>
@@ -782,6 +1026,171 @@ export default function App() {
                     {analyzeSummary.summary && <div className="muted small">{analyzeSummary.summary}</div>}
                   </div>
                 )}
+                <section className="panel" aria-label="Tone Match" style={{ marginTop: 16, padding: 16 }}>
+                  <h3 style={{ marginTop: 0 }}>Tone Match</h3>
+                  <p className="muted small" style={{ marginTop: 0 }}>
+                    Gitarını seç, şarkıyı söyle — kayıt kurulumu senin gitarına göre MG-101'e çevrilsin.
+                  </p>
+                  {tmSongs.length > 0 && (
+                    <div className="youtube-row">
+                      <span className="muted small">Popüler:</span>
+                      {tmSongs.slice(0, 6).map((s) => (
+                        <button
+                          key={`${s.song}-${s.artist}`}
+                          type="button"
+                          className="chip"
+                          onClick={() => {
+                            setTmSong(s.song);
+                            setTmArtist(s.artist);
+                            setTmPart(s.part || "rhythm");
+                            setTmToneType(s.tone_type || "auto");
+                          }}
+                        >
+                          {s.song}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="youtube-row">
+                    <label className="muted small">
+                      Gitar modeli{" "}
+                      <input
+                        className="input"
+                        value={tmGear.model}
+                        onChange={(e) => setTmGear({ ...tmGear, model: e.target.value })}
+                        placeholder="örn. Fender Player Stratocaster"
+                        aria-label="Gitar modeli"
+                      />
+                    </label>
+                    <label className="muted small">
+                      Tip{" "}
+                      <select
+                        className="select"
+                        value={tmGear.type}
+                        onChange={(e) => setTmGear({ ...tmGear, type: e.target.value })}
+                        aria-label="Gitar tipi"
+                      >
+                        <option value="generic">Genel / bilmiyorum</option>
+                        <option value="HH">Çift humbucker (HH)</option>
+                        <option value="SSS">3 single (SSS)</option>
+                        <option value="HSS">HSS</option>
+                        <option value="SS">2 single (SS)</option>
+                      </select>
+                    </label>
+                    <label className="muted small">
+                      Pickup{" "}
+                      <select
+                        className="select"
+                        value={tmGear.pickups}
+                        onChange={(e) => setTmGear({ ...tmGear, pickups: e.target.value })}
+                        aria-label="Pickup tipi"
+                      >
+                        <option value="">—</option>
+                        <option value="humbucker">Humbucker</option>
+                        <option value="single">Single-coil</option>
+                        <option value="mixed">Karışık</option>
+                      </select>
+                    </label>
+                    <label className="muted small">
+                      Pozisyon{" "}
+                      <select
+                        className="select"
+                        value={tmGear.position}
+                        onChange={(e) => setTmGear({ ...tmGear, position: e.target.value })}
+                        aria-label="Pickup pozisyonu"
+                      >
+                        <option value="bridge">Köprü</option>
+                        <option value="neck">Boyun</option>
+                        <option value="middle">Orta</option>
+                        <option value="both">Birlikte</option>
+                      </select>
+                    </label>
+                    <label className="muted small">
+                      İşlemci{" "}
+                      <select className="select" value="NUX MG-101" aria-label="İşlemci">
+                        <option value="NUX MG-101">NUX MG-101</option>
+                      </select>
+                    </label>
+                  </div>
+                  <div className="youtube-row">
+                    <input
+                      className="input"
+                      value={tmSong}
+                      onChange={(e) => setTmSong(e.target.value)}
+                      placeholder="Şarkı adı"
+                      aria-label="Şarkı adı"
+                    />
+                    <input
+                      className="input"
+                      value={tmArtist}
+                      onChange={(e) => setTmArtist(e.target.value)}
+                      placeholder="Sanatçı"
+                      aria-label="Sanatçı"
+                    />
+                    <select
+                      className="select"
+                      value={tmPart}
+                      onChange={(e) => setTmPart(e.target.value)}
+                      aria-label="Parça tipi"
+                    >
+                      <option value="rhythm">Ritim / Riff</option>
+                      <option value="lead">Lead / Solo</option>
+                    </select>
+                    <select
+                      className="select"
+                      value={tmToneType}
+                      onChange={(e) => setTmToneType(e.target.value)}
+                      aria-label="Ton tipi"
+                    >
+                      <option value="auto">Otomatik</option>
+                      <option value="clean">Clean</option>
+                      <option value="distorted">Distorted</option>
+                    </select>
+                    <button
+                      className="btn primary"
+                      onClick={handleToneMatch}
+                      disabled={tmBusy || !tmSong.trim()}
+                    >
+                      {tmBusy ? "Araştırılıyor…" : "Araştır ve Uyarla"}
+                    </button>
+                  </div>
+                  {tmResult && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginTop: 12 }}>
+                      <div className="panel" style={{ padding: 12 }}>
+                        <h4 style={{ marginTop: 0 }}>Orijinal Ton</h4>
+                        {tmResult.original ? (
+                          <>
+                            <div><span className="muted small">Gitar: </span>{tmResult.original.guitar}</div>
+                            <div><span className="muted small">Amfi: </span>{tmResult.original.amp}</div>
+                            <div><span className="muted small">Zincir: </span>{tmResult.original.chain}</div>
+                            {tmResult.original.notes && <p className="muted small">{tmResult.original.notes}</p>}
+                            {(tmResult.original.sources || []).map((s, i) => (
+                              <div key={i}>
+                                <a href={s.url} target="_blank" rel="noreferrer">{s.title}</a>
+                              </div>
+                            ))}
+                          </>
+                        ) : (
+                          <p className="muted small">Kütüphane dışı şarkı — belgeli kaynak yok, LLM eşlemesi.</p>
+                        )}
+                      </div>
+                      <div className="panel" style={{ padding: 12 }}>
+                        <h4 style={{ marginTop: 0 }}>Senin Uyarlaman (MG-101)</h4>
+                        <div className="mono">{tmResult.tone?.name || "—"}</div>
+                        <div className="muted small">
+                          Amfi: {tmResult.tone?.blocks?.amp?.model || "—"} · Kabin: {tmResult.tone?.blocks?.cab?.model || "—"}
+                        </div>
+                        {(tmResult.adaptation_notes || []).map((n, i) => (
+                          <div key={i} className="muted small">• {n}</div>
+                        ))}
+                        <div className="muted small">Kaynak: {tmResult.source}</div>
+                        <button className="btn primary" onClick={tmApplyToEditor} style={{ marginTop: 8 }}>
+                          Editörde Aç
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </section>
                 {peaksData && waveJobId && (
                   <div className="wave-wrap">
                     <div className="wave-tools">
@@ -986,6 +1395,20 @@ export default function App() {
                       {saving ? "Kaydediliyor..." : "Kütüphaneye Kaydet"}
                     </button>
                     <button className="btn ghost" onClick={handleReset} type="button">Sıfırla</button>
+                    <button className="btn ghost" onClick={handleUndo} type="button" disabled={!undoStack.length} title="Üretme/analiz/sıfırlama/açma öncesi tona dön">
+                      Geri Al{undoStack.length ? ` (${undoStack.length})` : ""}
+                    </button>
+                    <button className="btn ghost" onClick={exportJson} type="button" title="Mevcut tonu JSON olarak indir">
+                      JSON İndir
+                    </button>
+                    <button className="btn ghost" onClick={swapAB} type="button" title={toneB ? `B slotu: ${toneB.name} — tıklayınca A/B değişir` : "Mevcut tonu B slotuna saklar; sonra A/B değiştirip karşılaştırabilirsin"}>
+                      {toneB ? `A/B Değiştir (B: ${toneB.name})` : "B'ye Sakla"}
+                    </button>
+                    {toneB && (
+                      <button className="btn ghost" onClick={() => { setToneB(null); toast("B slotu temizlendi", "info"); }} type="button" title="B slotunu temizle">
+                        B'yi Temizle
+                      </button>
+                    )}
                   </div>
                   <div className="editor-footer-right mono small muted">
                     {lastBytes ? `Son dosya: ${lastBytes} byte` : "Çıktı: 8402 byte .mg101patch"}
@@ -1014,29 +1437,99 @@ export default function App() {
                 <h2 className="view-title mono">KÜTÜPHANE</h2>
                 <button className="btn secondary" onClick={refreshTones}>Yenile</button>
               </div>
-              {tones.length === 0 ? (
+              <div className="youtube-row">
+                <button
+                  type="button"
+                  className="chip"
+                  style={libFilter === "all" ? { fontWeight: 700 } : undefined}
+                  onClick={() => setLibFilter("all")}
+                >
+                  Tümü
+                </button>
+                <button
+                  type="button"
+                  className="chip"
+                  style={libFilter === "spotify" ? { fontWeight: 700 } : undefined}
+                  onClick={() => setLibFilter("spotify")}
+                >
+                  Öneriler (Spotify)
+                </button>
+                {libFilter === "spotify" && visibleTones.length === 0 && (
+                  <span className="muted small">Öneri tonu yok.</span>
+                )}
+              </div>
+              <div className="lib-toolbar">
+                <span className="lib-search-wrap">
+                  <span className="lib-search-icon" aria-hidden="true">⌕</span>
+                  <input
+                    className="input lib-search"
+                    type="search"
+                    value={libQuery}
+                    onChange={(e) => setLibQuery(e.target.value)}
+                    placeholder="Ton veya amfi ara…"
+                    aria-label="Kütüphanede ara"
+                  />
+                </span>
+                <select className="input lib-sort" value={libSort} onChange={(e) => setLibSort(e.target.value)} aria-label="Sıralama">
+                  <option value="new">En yeni</option>
+                  <option value="old">En eski</option>
+                  <option value="name">İsim (A–Z)</option>
+                </select>
+                <label className="lib-fav">
+                  <input type="checkbox" checked={libFavOnly} onChange={(e) => setLibFavOnly(e.target.checked)} />
+                  <span>Yalnız favoriler</span>
+                </label>
+                <span className="muted small mono">{filteredTones.length}/{tones.length} ton</span>
+              </div>
+              {filteredTones.length === 0 ? (
                 <div className="empty">
-                  <div className="empty-title">Henüz kayıtlı ton yok</div>
-                  <p className="muted">Üret sekmesinde bir ton oluşturup "Kütüphaneye Kaydet"e bas.</p>
+                  <div className="empty-title">{tones.length === 0 ? "Henüz kayıtlı ton yok" : "Sonuç yok"}</div>
+                  <p className="muted">{tones.length === 0 ? "Üret sekmesinde bir ton oluşturup \"Kütüphaneye Kaydet\"e bas." : "Arama veya filtreyi değiştirip tekrar dene."}</p>
                 </div>
               ) : (
                 <div className="tone-grid">
-                  {tones.map((t) => (
+                  {filteredTones.map((t) => (
                     <article key={t.id} className={`tone-card ${selectedToneId === t.id ? "selected" : ""}`}>
                       <div className="tone-card-top">
                         <div className="tone-card-name">
-                          {t.favorite ? <span className="star" title="Favori">★</span> : null}
+                          <button
+                            type="button"
+                            className={`star-btn ${t.favorite ? "on" : ""}`}
+                            onClick={() => toggleToneFlag(t, { favorite: !t.favorite })}
+                            disabled={busyToneId === t.id}
+                            aria-pressed={!!t.favorite}
+                            aria-label={t.favorite ? "Favoriden kaldır" : "Favorilere ekle"}
+                            title={t.favorite ? "Favori (kaldırmak için tıkla)" : "Favorilere ekle"}
+                          >
+                            {t.favorite ? "★" : "☆"}
+                          </button>
                           <span className="mono">{t.name || "İsimsiz"}</span>
                         </div>
-                        <span className="badge">{t.amp || "AMP"}</span>
+                        <span className="badge-row">
+                          {t.auditioned && <span className="badge badge-ok" title="7C slotunda denendi">7C ✓</span>}
+                          <span className="badge">{t.amp || "AMP"}</span>
+                        </span>
                       </div>
                       <div className="tone-card-meta muted small">
                         <span>{fmtDate(t.updated_at || t.created_at)}</span>
                         <span className="mono">{t.id?.slice?.(0, 8) || ""}</span>
                       </div>
+                      {(t._meta?.source || t.tone?._meta?.source) && (
+                        <div className="tone-card-meta muted small">{t._meta?.source || t.tone._meta.source}</div>
+                      )}
                       <div className="tone-card-actions">
                         <button className="btn small" onClick={() => openTone(t)} disabled={busyToneId === t.id}>Aç</button>
                         <button className="btn small secondary" onClick={() => downloadToneItem(t)} disabled={busyToneId === t.id}>İndir</button>
+                        <button className="btn small secondary" onClick={() => duplicateToneItem(t)} disabled={busyToneId === t.id}>Çoğalt</button>
+                        <button
+                          className={`btn small ${t.auditioned ? "primary" : "secondary"}`}
+                          onClick={() => toggleToneFlag(t, { auditioned: !t.auditioned })}
+                          disabled={busyToneId === t.id}
+                          aria-pressed={!!t.auditioned}
+                          title="QuickTone'da 7C'ye import edip cihazda dinlediğini işaretle"
+                        >
+                          {t.auditioned ? "7C ✓" : "7C'de denedim"}
+                        </button>
                         <button className="btn small danger" onClick={() => deleteToneItem(t)} disabled={busyToneId === t.id}>Sil</button>
                       </div>
                     </article>
@@ -1152,6 +1645,8 @@ export default function App() {
                     <li>Prompt’ta tarz + dönem + gitar + kullanım (ritim/lead/clean) yaz.</li>
                     <li>“Daha parlak / Daha az gain / Daha tok / Daha geniş” rötuşları mevcut tonu baz alır.</li>
                     <li>Bypass kartlar soluk görünür; amber kenar aktif kartı belirtir.</li>
+                    <li><span className="mono">Ctrl+S</span> kütüphaneye kaydet, <span className="mono">Ctrl+Enter</span> patch indir, <span className="mono">Ctrl+Z</span> (yazı alanında değilken) son değişikliği geri alır.</li>
+                    <li><strong>A/B karşılaştırma:</strong> "B'ye Sakla" mevcut tonu saklar; "A/B Değiştir" iki tonu aynı editörde tek tıkla değiştirir (önizleme de değişir). Her değiştirme Geri Al'a da işlenir.</li>
                   </ul>
                 </section>
               </div>

@@ -1,0 +1,81 @@
+{
+  "name": "GRUNGE ALT",
+  "bpm": 120,
+  "_meta": {
+    "tags": [
+      "spotify",
+      "grunge",
+      "alternatif"
+    ],
+    "source": "90'lar alternatif/grunge karakteri"
+  },
+  "blocks": {
+    "gate": {
+      "on": true,
+      "model": "NR",
+      "knobs": {
+        "sens": 50,
+        "decay": 30
+      }
+    },
+    "cmp": {
+      "on": false
+    },
+    "efx": {
+      "on": true,
+      "model": "T SCREAMER",
+      "knobs": {
+        "drive": 35,
+        "tone": 50,
+        "level": 65
+      }
+    },
+    "amp": {
+      "on": true,
+      "model": "CALI CRUNCH",
+      "knobs": {
+        "gain": 62,
+        "pres": 50,
+        "level": 68,
+        "bass": 62,
+        "middle": 45,
+        "treb": 60
+      }
+    },
+    "eq": {
+      "on": false
+    },
+    "mod": {
+      "on": false
+    },
+    "dly": {
+      "on": false
+    },
+    "rvb": {
+      "on": true,
+      "model": "ROOM",
+      "knobs": {
+        "decay": 20,
+        "tone": 50,
+        "level": 10
+      }
+    },
+    "cab": {
+      "on": true,
+      "model": "GREEN 412",
+      "knobs": {
+        "level": 60,
+        "low_cut": 45,
+        "high_cut": 55
+      }
+    },
+    "sr": {
+      "knobs": {
+        "patch_min": 0,
+        "patch_max": 100,
+        "patch_level": 75,
+        "patch_level_position": 1
+      }
+    }
+  }
+}

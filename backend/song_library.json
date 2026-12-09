@@ -1,0 +1,163 @@
+[
+  {
+    "song": "Master of Puppets", "artist": "Metallica", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "MASTER PUPPET", "amp": "UBER HIGAIN", "cab": "UBER 412",
+    "targets": {"gain": 8.0, "bass": 6, "middle": 3, "treb": 7, "pres": 6},
+    "efx": {"model": "T SCREAMER", "knobs": {"drive": 10, "tone": 55, "level": 70}},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 12}},
+    "original": {
+      "guitar": "Jackson King V",
+      "amp": "Mesa/Boogie Mark IIC+ (preamp) -> Marshall head, 4x12 kabin",
+      "chain": "noise gate -> distorsiyon -> kısa room reverb",
+      "notes": "Sıkı thrash ritim; scooped'a yakın EQ, palm-mute netliği kritik.",
+      "sources": [{"title": "Tonelify: Master of Puppets", "url": "https://tonelify.com/explore/master-of-puppets"}]
+    }
+  },
+  {
+    "song": "Enter Sandman", "artist": "Metallica", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "ENTER SANDMAN", "amp": "DUAL RECT", "cab": "RECT 412",
+    "targets": {"gain": 7.5, "bass": 6, "middle": 4.5, "treb": 6.5, "pres": 5.5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 10}},
+    "original": {
+      "guitar": "ESP MX Explorer (EMG)",
+      "amp": "Mesa/Boogie Mark IIC++ + Jose-mod Marshall blend",
+      "chain": "riff: amp distorsiyon (3 ritim track); intro: wah + chorus",
+      "notes": "Kalın duvar ritim; intro clean/chorus ayrı karakter.",
+      "sources": [{"title": "Tonelify: Enter Sandman", "url": "https://tonelify.com/explore/enter-sandman"}]
+    }
+  },
+  {
+    "song": "Seek & Destroy", "artist": "Metallica", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "SEEK DESTROY", "amp": "BRIT 800", "cab": "GREEN 412",
+    "targets": {"gain": 8.0, "bass": 6, "middle": 3, "treb": 6.5, "pres": 5.5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 12}},
+    "original": {
+      "guitar": "Electra Flying V kopyası",
+      "amp": "Modifiye 1970'ler Marshall Super Lead",
+      "chain": "noise gate -> distorsiyon -> kısa room reverb",
+      "notes": "Ham, erken dönem thrash; mid'ler oyuk.",
+      "sources": [{"title": "Tonelify: Seek & Destroy", "url": "https://tonelify.com/explore/seek-and-destroy"}]
+    }
+  },
+  {
+    "song": "Floods", "artist": "Pantera", "part": "lead", "tone_type": "distorted",
+    "tone_name": "FLOODS", "amp": "DIE VH4", "cab": "RECT 412",
+    "targets": {"gain": 8.5, "bass": 5.5, "middle": 6, "treb": 6.5, "pres": 6},
+    "dly": {"model": "TAPE ECHO", "knobs": {"time": 30, "level": 25, "repeat": 30}},
+    "rvb": {"model": "PLATE", "knobs": {"decay": 35, "level": 25}},
+    "original": {
+      "guitar": "Washburn Dime signature",
+      "amp": "Randall RG-100 (solid-state)",
+      "chain": "distorsiyon; final squeal'da DigiTech Whammy; lead 2 take üst üste",
+      "notes": "Şarkı söyleyen lead; gain yüksek ama mid gömülü değil.",
+      "sources": [{"title": "Tonelify: Floods", "url": "https://tonelify.com/explore/floods"}]
+    }
+  },
+  {
+    "song": "Slow Dancing in a Burning Room", "artist": "John Mayer", "part": "lead", "tone_type": "clean",
+    "tone_name": "SLOW DANCING", "amp": "BRIT BLUES", "cab": "BRIT 212",
+    "targets": {"gain": 3.5, "bass": 5.5, "middle": 6, "treb": 6, "pres": 5},
+    "cmp_on": true,
+    "rvb": {"model": "SPRING", "knobs": {"decay": 30, "level": 28}},
+    "original": {
+      "guitar": "Stratocaster (Black One dönemi)",
+      "amp": "Two-Rock/Dumble/Marshall/Fender karışımı — parçaya özgü kurulum belgelenmemiş",
+      "chain": "hafif overdrive -> spring reverb; boyun pickup",
+      "notes": "Edge-of-breakup: hafif vuruşta clean, sertte kirlenir.",
+      "sources": [{"title": "Tonelify: Slow Dancing in a Burning Room", "url": "https://tonelify.com/explore/slow-dancing"}]
+    }
+  },
+  {
+    "song": "Hotel California", "artist": "Eagles", "part": "lead", "tone_type": "distorted",
+    "tone_name": "HOTEL CALIF", "amp": "TWEEDY", "cab": "TWEED 112",
+    "targets": {"gain": 6.5, "bass": 5.5, "middle": 7, "treb": 5.5, "pres": 5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 25, "tone": 50, "level": 15}},
+    "original": {
+      "guitar": "Don Felder: '59 Les Paul; Joe Walsh: Telecaster",
+      "amp": "Cranked dar-panel Tweed Deluxe (pedalsız)",
+      "chain": "doğrudan amfi, pedalsız",
+      "notes": "İki gitaristin hesapları arasında çelişkiler var; ortak nokta cranked tweed karakteri.",
+      "sources": [{"title": "Tonelify: Hotel California", "url": "https://tonelify.com/explore/hotel-california"}]
+    }
+  },
+  {
+    "song": "Sweet Child O' Mine", "artist": "Guns N' Roses", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "SWEET CHILD", "amp": "BRIT 800", "cab": "GREEN 412",
+    "targets": {"gain": 6.5, "bass": 5.5, "middle": 6.5, "treb": 6, "pres": 5.5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 12}},
+    "original": {
+      "guitar": "Kris Derrig Les Paul replika",
+      "amp": "S.I.R.'dan kiralanmış ekstra gain katmanlı 100W Marshall (kimliği ihtilaflı)",
+      "chain": "doğrudan amfi; Eb akort",
+      "notes": "Mid-forward, sıkı ama sıcak; Slash'ın 'JCM800' dediği amfinin kimliği tartışmalı.",
+      "sources": [{"title": "Tonelify: Sweet Child O' Mine", "url": "https://tonelify.com/explore/sweet-child-o-mine"}]
+    }
+  },
+  {
+    "song": "Back in Black", "artist": "AC/DC", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "BACK IN BLACK", "amp": "PLEXI 100", "cab": "GREEN 412",
+    "targets": {"gain": 6.5, "bass": 6, "middle": 6.5, "treb": 6, "pres": 5.5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 15, "tone": 50, "level": 8}},
+    "original": {
+      "guitar": "Angus Young: SG; Malcolm Young: Gretsch Jet Firebird ('63)",
+      "amp": "100W Marshall Super Lead (Angus) + '71 Marshall Super Bass (Malcolm); Schaffer-Vega wireless",
+      "chain": "doğrudan amfi, wireless",
+      "notes": "Mid-forward hard rock; kazanç az, karakter amfinin kendisinde.",
+      "sources": [{"title": "Tonelify: Back in Black", "url": "https://tonelify.com/explore/back-in-black"}]
+    }
+  },
+  {
+    "song": "Walk", "artist": "Pantera", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "WALK RIFF", "amp": "UBER HIGAIN", "cab": "UBER 412",
+    "targets": {"gain": 8.0, "bass": 6.5, "middle": 2.5, "treb": 7, "pres": 7},
+    "gate_sens": 60,
+    "rvb": {"model": "ROOM", "knobs": {"decay": 15, "tone": 50, "level": 8}},
+    "original": {
+      "guitar": "Washburn + Bill Lawrence L-500XL pickup",
+      "amp": "Randall Century 200 (solid-state)",
+      "chain": "Furman PQ-4 -> MXR 6-band EQ -> Rocktron Hush -> amfi",
+      "notes": "Scooped mid, keskin groove riff'i.",
+      "sources": [{"title": "Tonelify: Walk", "url": "https://tonelify.com/explore/walk"}]
+    }
+  },
+  {
+    "song": "Holy Wars... The Punishment Due", "artist": "Megadeth", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "HOLY WARS", "amp": "BRIT 800", "cab": "GREEN 412",
+    "targets": {"gain": 8.0, "bass": 6, "middle": 3.5, "treb": 6.5, "pres": 5.5},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 12}},
+    "original": {
+      "guitar": "Mustaine: Jackson King V; Friedman: Jackson Kelly",
+      "amp": "Belgelenmemiş — kayıt için kullanılan amfi kesin bilinmiyor",
+      "chain": "yüksek gain ritim (ayrıntı kaynaklarda çelişkili)",
+      "notes": "Amfi bilgisi güvenilir kaynakla sabitlenemediği için eşleme gain karakterine göre yapıldı.",
+      "sources": [{"title": "Tonelify: Holy Wars", "url": "https://tonelify.com/explore/holy-wars-the-punishment-due"}]
+    }
+  },
+  {
+    "song": "Crazy Train", "artist": "Ozzy Osbourne", "part": "rhythm", "tone_type": "distorted",
+    "tone_name": "CRAZY TRAIN", "amp": "PLEXI 100", "cab": "GREEN 412",
+    "targets": {"gain": 7.0, "bass": 5.5, "middle": 6.5, "treb": 6, "pres": 5.5},
+    "efx": {"model": "T SCREAMER", "knobs": {"drive": 25, "tone": 60, "level": 75}},
+    "rvb": {"model": "ROOM", "knobs": {"decay": 20, "tone": 50, "level": 12}},
+    "original": {
+      "guitar": "'74 Gibson Les Paul Custom",
+      "amp": "Kiralanmış Marshall 1959 Super Lead (hafif overdrive), Altec 4x12 kabin",
+      "chain": "MXR Distortion+ -> MXR 10-band EQ (mid boost) -> amfi",
+      "notes": "Amfiyi pedal itiyor; mid boost riff'in gövdesini veriyor.",
+      "sources": [{"title": "Tonelify: Crazy Train", "url": "https://tonelify.com/explore/crazy-train"}]
+    }
+  },
+  {
+    "song": "Stairway to Heaven", "artist": "Led Zeppelin", "part": "lead", "tone_type": "distorted",
+    "tone_name": "STAIRWAY", "amp": "TWEEDY", "cab": "TWEED 112",
+    "targets": {"gain": 6.0, "bass": 5.5, "middle": 7, "treb": 5.5, "pres": 5},
+    "rvb": {"model": "SPRING", "knobs": {"decay": 30, "level": 25}},
+    "original": {
+      "guitar": "'59 Fender Telecaster (Joe Walsh'ın hediyesi)",
+      "amp": "Küçük combo cranked — Supro mu Marshall mı olduğu ihtilaflı",
+      "chain": "cranked amfi -> spring reverb",
+      "notes": "Solo canlı ve tepkili; küçük amfi karakteri.",
+      "sources": [{"title": "Tonelify: Stairway to Heaven", "url": "https://tonelify.com/explore/stairway-to-heaven"}]
+    }
+  }
+]

@@ -24,10 +24,13 @@ import db
 import google_listen
 import jobs as jobs_mod
 import nam_models
+import preview_spec
 import render_engine
 import llm
+import patch_parse
 import recipes
 import renderer
+import tone_match
 import youtube as youtube_meta
 
 APP_VERSION = "1.0.0"
@@ -107,10 +110,56 @@ def catalog():
     return renderer.catalog_payload()
 
 
+@app.post("/api/preview-spec")
+async def preview_spec_endpoint(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    tone = (body or {}).get("tone")
+    if not isinstance(tone, dict):
+        raise HTTPException(status_code=400, detail="ton gecersiz")
+    try:
+        renderer.validate_tone(tone)
+    except renderer.ToneError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return preview_spec.build_preview_spec(tone, renderer.catalog_payload())
+
+
 # ---------- recipes ----------
 @app.get("/api/recipes")
 def get_recipes():
     return {"recipes": recipes.load_recipes()}
+
+
+# ---------- tone match ----------
+@app.get("/api/song-library")
+def song_library_list():
+    return {
+        "songs": [
+            {
+                "song": e["song"],
+                "artist": e["artist"],
+                "part": e["part"],
+                "tone_type": e["tone_type"],
+            }
+            for e in tone_match.load_library()
+        ]
+    }
+
+
+@app.post("/api/tone-match")
+async def tone_match_endpoint(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not str((body or {}).get("song") or "").strip():
+        raise HTTPException(status_code=400, detail="Şarkı adı gerekli")
+    try:
+        return await tone_match.match_tone(body or {})
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 # ---------- generate ----------
@@ -350,8 +399,9 @@ def _render_runner(job_id, payload, patch):
         patch(stage="prepare")
         workdir = jobs_mod.job_dir(job_id)
         di_path = _resolve_di(payload, workdir)
+        canonical = preview_spec.build_preview_spec(payload["tone"], renderer.catalog_payload())
         cache_key = hashlib.sha256(json.dumps({
-            "tone": payload.get("tone"),
+            "preview_spec": canonical,
             "di": payload.get("di_key") or [payload.get("source_job_id"),
                                              payload.get("start_sec"), payload.get("duration_sec")],
         }, sort_keys=True, default=str).encode()).hexdigest()
@@ -446,16 +496,19 @@ def list_tones():
     tones = db.list_tones()
     out = []
     for t in tones:
-        out.append(
-            {
-                "id": t["id"],
-                "name": t["name"],
-                "amp": renderer.tone_label(t["tone"]),
-                "created_at": t["created_at"],
-                "updated_at": t["updated_at"],
-                "favorite": t["favorite"],
-            }
-        )
+        item = {
+            "id": t["id"],
+            "name": t["name"],
+            "amp": renderer.tone_label(t["tone"]),
+            "created_at": t["created_at"],
+            "updated_at": t["updated_at"],
+            "favorite": t["favorite"],
+            "auditioned": t["auditioned"],
+        }
+        meta = (t["tone"] or {}).get("_meta")
+        if isinstance(meta, dict) and meta:
+            item["_meta"] = meta
+        out.append(item)
     return {"tones": out}
 
 
@@ -477,6 +530,7 @@ async def create_tone(request: Request):
         "created_at": saved["created_at"],
         "updated_at": saved["updated_at"],
         "favorite": saved["favorite"],
+        "auditioned": saved["auditioned"],
         "amp": renderer.tone_label(saved["tone"]),
     }
 
@@ -493,6 +547,7 @@ def get_tone(tone_id: str):
         "created_at": t["created_at"],
         "updated_at": t["updated_at"],
         "favorite": t["favorite"],
+        "auditioned": t["auditioned"],
         "amp": renderer.tone_label(t["tone"]),
     }
 
@@ -501,6 +556,21 @@ def get_tone(tone_id: str):
 async def update_tone(tone_id: str, request: Request):
     body = await request.json()
     tone = body.get("tone")
+    has_flags = "favorite" in body or "auditioned" in body
+    if tone is None and has_flags:
+        saved = db.set_tone_flags(tone_id, favorite=body.get("favorite"), auditioned=body.get("auditioned"))
+        if saved is None:
+            raise HTTPException(status_code=404, detail="Ton bulunamadi.")
+        return {
+            "id": saved["id"],
+            "name": saved["name"],
+            "tone": saved["tone"],
+            "created_at": saved["created_at"],
+            "updated_at": saved["updated_at"],
+            "favorite": saved["favorite"],
+            "auditioned": saved["auditioned"],
+            "amp": renderer.tone_label(saved["tone"]),
+        }
     if not isinstance(tone, dict):
         raise HTTPException(status_code=400, detail="ton gecersiz")
     try:
@@ -510,6 +580,8 @@ async def update_tone(tone_id: str, request: Request):
     saved = db.update_tone(tone_id, tone)
     if saved is None:
         raise HTTPException(status_code=404, detail="Ton bulunamadi.")
+    if has_flags:
+        saved = db.set_tone_flags(tone_id, favorite=body.get("favorite"), auditioned=body.get("auditioned")) or saved
     return {
         "id": saved["id"],
         "name": saved["name"],
@@ -517,8 +589,25 @@ async def update_tone(tone_id: str, request: Request):
         "created_at": saved["created_at"],
         "updated_at": saved["updated_at"],
         "favorite": saved["favorite"],
+        "auditioned": saved["auditioned"],
         "amp": renderer.tone_label(saved["tone"]),
     }
+
+
+@app.post("/api/import-patch")
+async def import_patch(file: UploadFile = File(...)):
+    content = await file.read()
+    if len(content) != RECORD_SIZE:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Patch {len(content)} B; {RECORD_SIZE} B bekleniyordu.",
+        )
+    try:
+        tone = patch_parse.parse_tone(content)
+        renderer.validate_tone(tone)
+    except (patch_parse.PatchError, renderer.ToneError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"tone": tone}
 
 
 @app.delete("/api/tones/{tone_id}")

@@ -31,7 +31,7 @@ approximate NAM/IR chain before you ever touch the hardware.
 | 📥 **Import** | QuickTone → slot **7C** (scratch slot) |
 | 🔊 **Amps** | 25 MG-101 amps mapped to 7 NAM captures |
 | 🗄️ **Cabinets** | 27 MG-101 cabs mapped to 4 impulse responses |
-| 🎧 **Preview** | Approximate browser chain (NAM + IR, HTTPS only) |
+| 🎧 **Preview v2** | Canonical backend spec drives the same approximate browser/server NAM + IR chain (HTTPS only) |
 | 💸 **LLM cost** | $0 — free OpenCode Go models |
 
 ## Features
@@ -40,9 +40,10 @@ approximate NAM/IR chain before you ever touch the hardware.
 |---|---|
 | 🎛️ **Generate** (`Tone Üret`) | Natural language → free OpenCode Go model (`beam-contributor` / `iceman-contributor-free`) → tone spec. Built-in recipes when no model is available. |
 | 🔗 **YouTube link** | Video title/channel via oEmbed passed to the LLM as a reference. No audio analysis — if the title misleads, type the song name. |
-| 🎚️ **Tone Editor** (`Ton Editörü`) | 10 blocks (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD, DLY, RVB), model picker, 0–100 knobs; factory cabinets by default. |
-| 🔊 **Preview Sound** (`Sesi Önizle`) | One-panel approximate preview: DI → gate → CMP → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter. |
-| 🗂️ **Library** (`Kütüphane`) | Save, open, download and delete tones (SQLite). |
+| 🎚️ **Tone Editor** (`Ton Editörü`) | 10 blocks (P.L, GATE, CMP, EFX, AMP, CAB, EQ, MOD, DLY, RVB), searchable model picker, 0–100 knobs (double-click resets to the model default, click the value to type a number); factory cabinets by default. Sticky action bar; **Geri Al** (undo, last 10) restores the tone replaced by generate/analyze/reset/open. SignalRail already covers the chain strip. **Patch Yükle** (`.mg101patch` → editor, `POST /api/import-patch`) and **JSON İndir/Yükle** for moving tones around. |
+| 🎯 **Tone Match** (`Tone Match`) | Pick your guitar (model, type, pickups, position) and a song/part; the documented rig behind the recording is adapted to your guitar on the MG-101 (12-song sourced library, LLM adaptation for custom guitars, recipe fallback). Shows Original Tone vs Your Adaptation side by side. |
+| 🔊 **Preview Sound** (`Sesi Önizle`) | Preview v2 approximate chain: DI → gate → CMP → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter; browser and server share one canonical spec/assets. |
+| 🗂️ **Library** (`Kütüphane`) | Save, open, download, duplicate and delete tones (SQLite); search by name/amp, sort (newest/oldest/name), favorites-only filter, **Öneriler (Spotify)** filter for playlist-inspired tones, clickable ★ favorite toggle, and a **7C'de denedim** audition flag (marks tones already auditioned on the device). |
 | ⚙️ **Settings** (`Ayarlar`) | Factory cabinet / template (IR) mode, template upload, LLM model choice. |
 | ❓ **Help** (`Yardım`) | QuickTone import steps, format and port notes. |
 
@@ -92,12 +93,14 @@ be used by the provider for training/improvement; do not write sensitive text.
 
 ## Previewing sound (approximate)
 
-The **Preview Sound** panel is **single-mode**: it builds the chain DI → gate →
-compressor → EFX → NAM amp → cab IR → EQ → mod → delay → reverb → limiter →
-master. The tone's AMP/CAB choice is mapped to the nearest NAM capture + cab IR;
-effects are approximated with Web Audio nodes. No server CPU is used; files come
-from `/preview/`. **This is not the MG-101's own DSP; it is for getting an idea,
-not for final decisions.**
+Preview v2 builds the chain DI → gate → compressor → EFX → NAM amp → cab IR → EQ →
+mod → delay → reverb → limiter → master. By default both the browser and the server
+render consume the same canonical `preview-v1` spec and asset registry; add
+`?preview=v1` to the page URL to return to the previous local-mapping preview.
+Effects remain approximations. **This is not the MG-101's own DSP; it is for
+getting an idea, not for final decisions.** Automated validation and the pending
+listening check are in
+[`2026-12-08-preview-v2-validation.md`](docs/superpowers/specs/2026-12-08-preview-v2-validation.md).
 
 - **Automatic DI selection and manual override:** on every new generation / library
   pick, the panel chooses one of four samples by looking at signals in the prompt +
@@ -114,6 +117,10 @@ not for final decisions.**
   frequencies; some mod/pitch types fall back to chorus or are unsupported and pass
   through directly. Toggling a block or changing a model rebuilds the chain; knob
   changes apply live.
+- **Preview v2 parity:** server renders report DI/NAM-input/NAM-output/master
+  levels plus spec version and asset hashes. `scripts/compare_preview_audio.py`
+  compares two WAV files by level, aligned null lag/correlation, aligned spectral
+  MAE and first arrival. The user listening/ABX gate is still pending.
 - 7 models: Roland JC-120, Fender Deluxe, Vox AC10, Marshall JCM800, Dumble ODS,
   Ampeg V-2, EVH 5153. The 25 MG-101 amps map onto these.
 - 4 cab IRs: Mesa 412, Celestion G12, Eminence Governor, Ampeg 8x10. The 27 MG-101

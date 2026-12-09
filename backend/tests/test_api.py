@@ -245,3 +245,76 @@ def test_settings(client):
     # persist
     r2 = client.get("/api/settings", auth=AUTH).json()
     assert r2["default_bpm"] == 140
+
+
+def test_tones_list_includes_spotify_meta(client):
+    r = client.get("/api/tones", auth=AUTH)
+    assert r.status_code == 200
+    tones = r.json()["tones"]
+    spot = [t for t in tones if "spotify" in ((t.get("_meta") or {}).get("tags") or [])]
+    assert len(spot) == 10
+    assert all(t["_meta"].get("source") for t in spot)
+
+
+def test_tone_match_library_generic(client):
+    songs = client.get("/api/song-library", auth=AUTH)
+    assert songs.status_code == 200
+    assert len(songs.json()["songs"]) == 12
+    r = client.post(
+        "/api/tone-match",
+        auth=AUTH,
+        json={
+            "song": "Master of Puppets",
+            "artist": "Metallica",
+            "part": "rhythm",
+            "tone_type": "auto",
+            "gear": {
+                "guitar": {"model": "", "type": "generic", "pickups": "", "position": "bridge"},
+                "processor": "NUX MG-101",
+            },
+        },
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["source"] == "library"
+    assert data["tone"]["blocks"]["amp"]["model"] == "UBER HIGAIN"
+    assert data["original"]["sources"]
+def test_tone_flags_toggle(client):
+    tone = client.get("/api/recipes", auth=AUTH).json()["recipes"][0]["tone"]
+    tid = client.post("/api/tones", json={"tone": tone}, auth=AUTH).json()["id"]
+    r = client.put(f"/api/tones/{tid}", json={"favorite": True, "auditioned": True}, auth=AUTH)
+    assert r.status_code == 200
+    assert r.json()["favorite"] is True
+    assert r.json()["auditioned"] is True
+    listed = {t["id"]: t for t in client.get("/api/tones", auth=AUTH).json()["tones"]}
+    assert listed[tid]["favorite"] is True
+    assert listed[tid]["auditioned"] is True
+    # flag survives a tone update
+    tone2 = dict(tone, name="FLAG KEEP")
+    client.put(f"/api/tones/{tid}", json={"tone": tone2}, auth=AUTH)
+    got = client.get(f"/api/tones/{tid}", auth=AUTH).json()
+    assert got["favorite"] is True and got["auditioned"] is True
+    # unknown id -> 404
+    assert client.put("/api/tones/nope", json={"favorite": True}, auth=AUTH).status_code == 404
+
+
+def test_import_patch_roundtrip(client):
+    tone = client.get("/api/recipes", auth=AUTH).json()["recipes"][0]["tone"]
+    rendered = client.post("/api/render", json={"tone": tone}, auth=AUTH)
+    assert len(rendered.content) == 8402
+    r = client.post(
+        "/api/import-patch",
+        files={"file": ("x.mg101patch", rendered.content, "application/octet-stream")},
+        auth=AUTH,
+    )
+    assert r.status_code == 200
+    parsed = r.json()["tone"]
+    assert parsed["name"] == tone["name"]
+    assert parsed["blocks"]["amp"]["model"] == tone["blocks"]["amp"]["model"]
+    # bad size -> 400
+    bad = client.post(
+        "/api/import-patch",
+        files={"file": ("x.mg101patch", b"tiny", "application/octet-stream")},
+        auth=AUTH,
+    )
+    assert bad.status_code == 400
