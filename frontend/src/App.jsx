@@ -22,6 +22,8 @@ const BLOCK_LABELS = {
 };
 
 const EXAMPLE_CHIPS = ["80'ler thrash ritim", "blues lead", "clean ambient", "modern metal"];
+// Ekipman sabit: tek gitar + MG-101 (seçim arayüzü yok, profil kodda sabit).
+const TM_GEAR = { model: "Squier Starcaster", type: "HH", pickups: "humbucker", position: "bridge" };
 const REFINE_CHIPS = ["Daha parlak", "Daha az gain", "Daha tok", "Daha geniş"];
 
 const FALLBACK_TONE = {
@@ -172,16 +174,6 @@ export default function App() {
   const [analyzeElapsed, setAnalyzeElapsed] = useState(0);
   const [analyzeSummary, setAnalyzeSummary] = useState(null);
   const [analyzeWarning, setAnalyzeWarning] = useState("");
-  const [tmGear, setTmGear] = useState(() => {
-    const fallback = { model: "", type: "generic", pickups: "", position: "bridge" };
-    try {
-      const saved = JSON.parse(localStorage.getItem("mg101.gearProfile"));
-      if (saved && typeof saved === "object") return { ...fallback, ...saved };
-    } catch {
-      /* localStorage yoksa varsayılan profil */
-    }
-    return fallback;
-  });
   const [tmSong, setTmSong] = useState("");
   const [tmArtist, setTmArtist] = useState("");
   const [tmPart, setTmPart] = useState("rhythm");
@@ -209,14 +201,6 @@ export default function App() {
     const iv = setInterval(() => setAnalyzeElapsed(Math.floor((Date.now() - t0) / 1000)), 1000);
     return () => clearInterval(iv);
   }, [analyzeBusy]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem("mg101.gearProfile", JSON.stringify(tmGear));
-    } catch {
-      /* kayıt başarısızsa profil bu oturumda yaşar */
-    }
-  }, [tmGear]);
 
   useEffect(() => {
     get("/api/song-library")
@@ -545,7 +529,7 @@ export default function App() {
         artist: tmArtist.trim(),
         part: tmPart,
         tone_type: tmToneType,
-        gear: { guitar: tmGear, processor: "NUX MG-101" },
+        gear: { guitar: TM_GEAR, processor: "NUX MG-101" },
       });
       setTmResult(res);
       if (res.warning) toast(res.warning, "warn");
@@ -1051,66 +1035,11 @@ export default function App() {
                       ))}
                     </div>
                   )}
+                  <div className="tm-chips">
+                    <span className="tm-chips-label">Ekipman</span>
+                    <span className="mono small">Squier Starcaster · humbucker · köprü → NUX MG-101</span>
+                  </div>
                   <div className="tm-grid">
-                    <label className="tm-field tm-span-4">
-                      <span className="field-label">Gitar modeli</span>
-                      <input
-                        className="input"
-                        value={tmGear.model}
-                        onChange={(e) => setTmGear({ ...tmGear, model: e.target.value })}
-                        placeholder="örn. Squier Starcaster"
-                        aria-label="Gitar modeli"
-                      />
-                    </label>
-                    <label className="tm-field tm-span-2">
-                      <span className="field-label">Tip</span>
-                      <select
-                        className="input select"
-                        value={tmGear.type}
-                        onChange={(e) => setTmGear({ ...tmGear, type: e.target.value })}
-                        aria-label="Gitar tipi"
-                      >
-                        <option value="generic">Genel / bilmiyorum</option>
-                        <option value="HH">Çift humbucker (HH)</option>
-                        <option value="SSS">3 single (SSS)</option>
-                        <option value="HSS">HSS</option>
-                        <option value="SS">2 single (SS)</option>
-                      </select>
-                    </label>
-                    <label className="tm-field tm-span-2">
-                      <span className="field-label">Pickup</span>
-                      <select
-                        className="input select"
-                        value={tmGear.pickups}
-                        onChange={(e) => setTmGear({ ...tmGear, pickups: e.target.value })}
-                        aria-label="Pickup tipi"
-                      >
-                        <option value="">—</option>
-                        <option value="humbucker">Humbucker</option>
-                        <option value="single">Single-coil</option>
-                        <option value="mixed">Karışık</option>
-                      </select>
-                    </label>
-                    <label className="tm-field tm-span-2">
-                      <span className="field-label">Pozisyon</span>
-                      <select
-                        className="input select"
-                        value={tmGear.position}
-                        onChange={(e) => setTmGear({ ...tmGear, position: e.target.value })}
-                        aria-label="Pickup pozisyonu"
-                      >
-                        <option value="bridge">Köprü</option>
-                        <option value="neck">Boyun</option>
-                        <option value="middle">Orta</option>
-                        <option value="both">Birlikte</option>
-                      </select>
-                    </label>
-                    <label className="tm-field tm-span-2">
-                      <span className="field-label">İşlemci</span>
-                      <select className="input select" value="NUX MG-101" aria-label="İşlemci">
-                        <option value="NUX MG-101">NUX MG-101</option>
-                      </select>
-                    </label>
                     <label className="tm-field tm-span-5">
                       <span className="field-label">Şarkı</span>
                       <input
